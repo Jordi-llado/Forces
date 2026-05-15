@@ -8,13 +8,31 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
 <style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 *{box-sizing:border-box;margin:0;padding:0;}
-body{font-family:system-ui,sans-serif;background:#f8f8f8;color:#222;}
+body{font-family:'Inter',system-ui,sans-serif;background:linear-gradient(135deg,#1a1a2e 0%,#16213e 50%,#0f3460 100%);min-height:100vh;color:#f0f0f0;}
 input,textarea,select{font-family:inherit;font-size:13px;outline:none;}
-input[type=text],input[type=number],input[type=password],textarea{border:1px solid #ddd;border-radius:8px;padding:6px 8px;background:#fff;color:#222;width:100%;}
-input[type=text]:focus,input[type=number]:focus,input[type=password]:focus,textarea:focus{border-color:#7F77DD;}
-input[type=range]{accent-color:#7F77DD;}
+input[type=text],input[type=number],input[type=password],textarea{
+  border:1.5px solid rgba(255,255,255,0.15);border-radius:10px;padding:8px 12px;
+  background:rgba(255,255,255,0.07);color:#f0f0f0;width:100%;
+  transition:border-color .2s,background .2s;
+}
+input[type=text]:focus,input[type=number]:focus,input[type=password]:focus,textarea:focus{
+  border-color:#7C6FFF;background:rgba(124,111,255,0.1);
+}
+input[type=text]::placeholder,input[type=number]::placeholder,textarea::placeholder{color:rgba(255,255,255,0.3);}
+input[type=range]{accent-color:#7C6FFF;width:100%;}
 button{font-family:inherit;}
+::-webkit-scrollbar{width:6px;}
+::-webkit-scrollbar-track{background:rgba(255,255,255,0.05);}
+::-webkit-scrollbar-thumb{background:rgba(124,111,255,0.4);border-radius:3px;}
+
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:translateY(0);}}
+@keyframes pulse{0%,100%{opacity:1;}50%{opacity:0.6;}}
+@keyframes ropeSwing{0%,100%{transform:scaleX(1);}50%{transform:scaleX(1.02);}}
+@keyframes glow{0%,100%{box-shadow:0 0 10px rgba(124,111,255,0.3);}50%{box-shadow:0 0 25px rgba(124,111,255,0.6);}}
+@keyframes slideIn{from{opacity:0;transform:translateX(-10px);}to{opacity:1;transform:translateX(0);}}
+@keyframes bounce{0%,100%{transform:translateY(0);}50%{transform:translateY(-4px);}}
 </style>
 </head>
 <body>
@@ -56,59 +74,284 @@ function persist(key,data){try{localStorage.setItem(key,JSON.stringify(data));}c
 function retrieve(key){try{const r=localStorage.getItem(key);return r?JSON.parse(r):null;}catch(e){return null;}}
 function listAll(){const list=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith("stu:")){try{const r=localStorage.getItem(k);if(r)list.push(JSON.parse(r));}catch(e){}}}return list;}
 
-const CSS={
-  card:{background:"#fff",border:"1px solid #e5e5e5",borderRadius:12,padding:"1rem",marginBottom:"0.75rem"},
-  btnP:{background:"#7F77DD",color:"#fff",border:"none",borderRadius:8,padding:"5px 12px",cursor:"pointer",fontSize:12,fontWeight:500},
-  fbOk:{marginTop:6,padding:"6px 10px",borderRadius:8,fontSize:12,lineHeight:1.5,background:"#EAF3DE",color:"#27500A"},
-  fbErr:{marginTop:6,padding:"6px 10px",borderRadius:8,fontSize:12,lineHeight:1.5,background:"#FCEBEB",color:"#791F1F"},
-};
-
+// ── CANVAS SIMULADOR ──────────────────────────
 function SimCanvas({f1,f2,f3,f3on}){
   const ref=useRef();
-  const draw=useCallback(()=>{
+  const animRef=useRef();
+  const ropeOffset=useRef(0);
+
+  const draw=useCallback((time)=>{
     const cv=ref.current;if(!cv)return;
-    const W=cv.offsetWidth||600,H=160;cv.width=W;cv.height=H;
-    const ctx=cv.getContext("2d");ctx.clearRect(0,0,W,H);
-    const vals=[f1,f2,f3on?f3:0],cols=["#185FA5","#993C1D","#3B6D11"];
-    const fr=vals.reduce((a,b)=>a+b,0),cx=W/2,cy=H/2,mx=W/2-60;
-    ctx.strokeStyle="#aaa";ctx.lineWidth=1;ctx.setLineDash([4,4]);
-    ctx.beginPath();ctx.moveTo(40,cy);ctx.lineTo(W-40,cy);ctx.stroke();ctx.setLineDash([]);
-    ctx.fillStyle="#aaa";ctx.font="12px sans-serif";ctx.textAlign="center";
-    ctx.fillText("<-",46,cy+4);ctx.fillText("->",W-46,cy+4);
-    drawStick(ctx,cx-150,cy-30,cols[0]);drawStick(ctx,cx+150,cy-30,cols[1]);
-    if(f3on)drawStick(ctx,cx,cy-52,cols[2]);
-    ctx.fillStyle="#555";ctx.fillRect(cx-28,cy-10,56,20);
-    ctx.fillStyle="#ddd";ctx.font="bold 10px sans-serif";ctx.textAlign="center";ctx.fillText("CORDA",cx,cy+4);
-    vals.forEach((v,i)=>{if(!f3on&&i===2)return;drawArrow(ctx,cx,cy+(i===2?13:0),v,mx,cols[i],"F"+["\u2081","\u2082","\u2083"][i]+"="+Math.abs(v)+"N");});
-    if(fr!==0)drawArrow(ctx,cx,cy+27,fr,mx*1.1,"#7F77DD","FR="+Math.abs(fr)+"N",true);
+    const W=cv.offsetWidth||700,H=200;
+    cv.width=W;cv.height=H;
+    const ctx=cv.getContext("2d");
+    ctx.clearRect(0,0,W,H);
+
+    const vals=[f1,f2,f3on?f3:0];
+    const fr=vals.reduce((a,b)=>a+b,0);
+    const cx=W/2,cy=H/2,mx=W/2-70;
+
+    // Fons gradient
+    const bg=ctx.createLinearGradient(0,0,0,H);
+    bg.addColorStop(0,"rgba(124,111,255,0.05)");
+    bg.addColorStop(1,"rgba(0,0,0,0)");
+    ctx.fillStyle=bg;
+    ctx.fillRect(0,0,W,H);
+
+    // Terra
+    ctx.strokeStyle="rgba(255,255,255,0.08)";
+    ctx.lineWidth=1;
+    ctx.setLineDash([6,6]);
+    ctx.beginPath();ctx.moveTo(40,cy+40);ctx.lineTo(W-40,cy+40);ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Línia central
+    ctx.strokeStyle="rgba(255,255,255,0.1)";
+    ctx.lineWidth=1;
+    ctx.setLineDash([4,8]);
+    ctx.beginPath();ctx.moveTo(cx,20);ctx.lineTo(cx,H-20);ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Eix horitzontal
+    ctx.strokeStyle="rgba(255,255,255,0.15)";
+    ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(50,cy);ctx.lineTo(W-50,cy);ctx.stroke();
+
+    // Etiquetes direcció
+    ctx.fillStyle="rgba(255,255,255,0.25)";
+    ctx.font="11px Inter,sans-serif";
+    ctx.textAlign="left";ctx.fillText("← Esquerra",55,cy-8);
+    ctx.textAlign="right";ctx.fillText("Dreta →",W-55,cy-8);
+
+    // Corda animada
+    const ropeW=90;
+    ropeOffset.current=(ropeOffset.current+0.3)%20;
+    // Ombra corda
+    ctx.shadowColor="rgba(124,111,255,0.4)";
+    ctx.shadowBlur=8;
+    // Cos corda (teixida)
+    for(let i=0;i<ropeW;i+=4){
+      const x=cx-ropeW/2+i;
+      const y=cy+Math.sin((i+ropeOffset.current)*0.8)*1.5;
+      const c=i/ropeW;
+      ctx.strokeStyle=`rgba(${180+c*40},${140+c*20},${80+c*10},0.9)`;
+      ctx.lineWidth=i===0||i>=ropeW-4?5:7;
+      ctx.beginPath();ctx.moveTo(x,y-3);ctx.lineTo(x,y+3);ctx.stroke();
+    }
+    ctx.shadowBlur=0;
+
+    // Marca central (línia de referència)
+    ctx.strokeStyle="#7C6FFF";
+    ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(cx,cy-18);ctx.lineTo(cx,cy+18);ctx.stroke();
+    ctx.fillStyle="#7C6FFF";
+    ctx.font="bold 9px Inter,sans-serif";
+    ctx.textAlign="center";ctx.fillText("0",cx,cy+30);
+
+    // Personatges
+    drawCharacter(ctx,cx-160,cy-28,"#4A9EFF","#2563EB",f1<0);
+    drawCharacter(ctx,cx+160,cy-28,"#FF6B6B","#DC2626",f2>0);
+    if(f3on){
+      const col=f3<0?"#4A9EFF":f3>0?"#FF6B6B":"#888";
+      drawCharacter(ctx,cx,cy-52,col,col,f3>0);
+    }
+
+    // Fletxes de forces
+    const cols=["#4A9EFF","#FF6B6B","#34D399"];
+    vals.forEach((v,i)=>{
+      if(!f3on&&i===2)return;
+      if(v===0)return;
+      drawArrowModern(ctx,cx,cy+(i===2?14:0),v,mx,cols[i],"F"+["\u2081","\u2082","\u2083"][i],Math.abs(v)+"N");
+    });
+
+    // Fletxa resultant
+    if(fr!==0){
+      drawArrowModern(ctx,cx,cy+30,fr,mx*1.1,"#A78BFA","FR",Math.abs(fr)+"N",true);
+    }
+
+    // Efecte equilibri
+    if(fr===0&&(f1!==0||f2!==0)){
+      ctx.strokeStyle="rgba(52,211,153,0.4)";
+      ctx.lineWidth=2;
+      ctx.setLineDash([3,3]);
+      ctx.beginPath();ctx.arc(cx,cy,45,0,Math.PI*2);ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle="rgba(52,211,153,0.15)";
+      ctx.beginPath();ctx.arc(cx,cy,45,0,Math.PI*2);ctx.fill();
+    }
+
   },[f1,f2,f3,f3on]);
+
   useEffect(()=>{draw();},[draw]);
-  useEffect(()=>{window.addEventListener("resize",draw);return()=>window.removeEventListener("resize",draw);},[draw]);
-  return <canvas ref={ref} style={{display:"block",width:"100%",height:160}}/>;
+  useEffect(()=>{
+    window.addEventListener("resize",draw);
+    return()=>window.removeEventListener("resize",draw);
+  },[draw]);
+
+  return <canvas ref={ref} style={{display:"block",width:"100%",height:200,borderRadius:12}}/>;
 }
-function drawStick(ctx,x,y,col){ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,7,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.moveTo(x,y+7);ctx.lineTo(x,y+22);ctx.moveTo(x-9,y+13);ctx.lineTo(x+9,y+13);ctx.moveTo(x,y+22);ctx.lineTo(x-7,y+33);ctx.moveTo(x,y+22);ctx.lineTo(x+7,y+33);ctx.stroke();}
-function drawArrow(ctx,ox,oy,val,mx,col,lbl,thick){if(val===0)return;const px=(val/100)*mx,ex=ox+px;ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=thick?3.5:2;ctx.beginPath();ctx.moveTo(ox,oy);ctx.lineTo(ex-(px>0?8:-8),oy);ctx.stroke();ctx.beginPath();if(px>0){ctx.moveTo(ex,oy);ctx.lineTo(ex-10,oy-5);ctx.lineTo(ex-10,oy+5);}else{ctx.moveTo(ex,oy);ctx.lineTo(ex+10,oy-5);ctx.lineTo(ex+10,oy+5);}ctx.fill();ctx.font=(thick?"bold ":"")+"11px sans-serif";ctx.textAlign="center";ctx.fillText(lbl,ox+px*0.5,oy-(thick?6:4));}
+
+function drawCharacter(ctx,x,y,color,shadow,facingRight){
+  ctx.save();
+  if(facingRight){ctx.translate(x*2,0);ctx.scale(-1,1);}
+
+  // Ombra
+  ctx.shadowColor=shadow;
+  ctx.shadowBlur=12;
+
+  // Cos (casc)
+  ctx.fillStyle=color;
+  ctx.beginPath();ctx.arc(x,y,9,0,Math.PI*2);ctx.fill();
+
+  // Cara
+  ctx.fillStyle="rgba(255,255,255,0.9)";
+  ctx.beginPath();ctx.arc(x,y,7,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle=color;
+  ctx.beginPath();ctx.arc(x-2,y-1,1.5,0,Math.PI*2);ctx.fill();
+  ctx.beginPath();ctx.arc(x+2,y-1,1.5,0,Math.PI*2);ctx.fill();
+  ctx.strokeStyle=color;ctx.lineWidth=1.5;
+  ctx.beginPath();ctx.arc(x,y+2,2.5,0.1,Math.PI-0.1);ctx.stroke();
+
+  // Cos
+  ctx.strokeStyle=color;ctx.lineWidth=2.5;ctx.shadowBlur=8;
+  ctx.beginPath();ctx.moveTo(x,y+9);ctx.lineTo(x,y+26);ctx.stroke();
+  // Braços
+  ctx.beginPath();ctx.moveTo(x-11,y+15);ctx.lineTo(x+11,y+15);ctx.stroke();
+  // Cames
+  ctx.beginPath();ctx.moveTo(x,y+26);ctx.lineTo(x-8,y+38);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(x,y+26);ctx.lineTo(x+8,y+38);ctx.stroke();
+
+  ctx.shadowBlur=0;
+  ctx.restore();
+}
+
+function drawArrowModern(ctx,ox,oy,val,mx,col,label,valLabel,thick){
+  if(val===0)return;
+  const px=(val/100)*mx,ex=ox+px;
+  const arrowLen=thick?14:10;
+
+  // Ombra fletxa
+  ctx.shadowColor=col;
+  ctx.shadowBlur=thick?12:6;
+
+  // Línia
+  ctx.strokeStyle=col;ctx.lineWidth=thick?4:2.5;
+  ctx.lineCap="round";
+  ctx.beginPath();ctx.moveTo(ox,oy);ctx.lineTo(ex-(px>0?arrowLen:-arrowLen),oy);ctx.stroke();
+
+  // Cap fletxa
+  ctx.fillStyle=col;
+  ctx.beginPath();
+  if(px>0){ctx.moveTo(ex,oy);ctx.lineTo(ex-arrowLen,oy-5);ctx.lineTo(ex-arrowLen,oy+5);}
+  else{ctx.moveTo(ex,oy);ctx.lineTo(ex+arrowLen,oy-5);ctx.lineTo(ex+arrowLen,oy+5);}
+  ctx.fill();
+
+  // Etiqueta fons
+  const midX=ox+px*0.5;
+  const labelY=oy-(thick?10:8);
+  const fullLabel=label+"="+valLabel;
+  ctx.font=(thick?"bold ":"")+"11px Inter,sans-serif";
+  ctx.textAlign="center";
+  const tw=ctx.measureText(fullLabel).width;
+  ctx.fillStyle="rgba(0,0,0,0.5)";
+  ctx.beginPath();ctx.roundRect(midX-tw/2-4,labelY-11,tw+8,16,4);ctx.fill();
+
+  ctx.fillStyle="#fff";
+  ctx.fillText(fullLabel,midX,labelY);
+
+  ctx.shadowBlur=0;
+  ctx.lineCap="butt";
+}
+
+// ── COMPONENTS ────────────────────────────────
+
+function GlassCard({children,style,glow}){
+  return <div style={Object.assign({
+    background:"rgba(255,255,255,0.06)",
+    backdropFilter:"blur(12px)",
+    border:"1px solid rgba(255,255,255,0.12)",
+    borderRadius:16,
+    padding:"1rem",
+    marginBottom:"0.75rem",
+    animation:"fadeIn .3s ease",
+    boxShadow:glow?"0 0 20px rgba(124,111,255,0.2)":"0 4px 24px rgba(0,0,0,0.3)",
+    transition:"box-shadow .3s",
+  },style||{})}>{children}</div>;
+}
+
+function PrimaryBtn({children,onClick,disabled,style}){
+  const [hover,setHover]=useState(false);
+  return <button onClick={onClick} disabled={disabled}
+    onMouseEnter={()=>setHover(true)} onMouseLeave={()=>setHover(false)}
+    style={Object.assign({
+      background:disabled?"rgba(255,255,255,0.1)":"linear-gradient(135deg,#7C6FFF,#5B4FF0)",
+      color:disabled?"rgba(255,255,255,0.4)":"#fff",
+      border:"none",borderRadius:10,padding:"7px 16px",
+      cursor:disabled?"default":"pointer",fontSize:13,fontWeight:600,
+      boxShadow:hover&&!disabled?"0 4px 20px rgba(124,111,255,0.5)":"none",
+      transform:hover&&!disabled?"translateY(-1px)":"none",
+      transition:"all .2s",letterSpacing:"0.01em",
+    },style||{})}>{children}</button>;
+}
+
+function SecondaryBtn({children,onClick,style}){
+  const [hover,setHover]=useState(false);
+  return <button onClick={onClick}
+    onMouseEnter={()=>setHover(true)} onMouseLeave={()=>setHover(false)}
+    style={Object.assign({
+      background:hover?"rgba(255,255,255,0.1)":"transparent",
+      color:"rgba(255,255,255,0.7)",
+      border:"1px solid rgba(255,255,255,0.2)",
+      borderRadius:10,padding:"5px 14px",cursor:"pointer",fontSize:12,fontWeight:500,
+      transition:"all .2s",
+    },style||{})}>{children}</button>;
+}
+
+function Tag({children,color}){
+  const colors={
+    blue:{bg:"rgba(74,158,255,0.15)",border:"rgba(74,158,255,0.3)",text:"#7EC8FF"},
+    red:{bg:"rgba(255,107,107,0.15)",border:"rgba(255,107,107,0.3)",text:"#FFB3B3"},
+    green:{bg:"rgba(52,211,153,0.15)",border:"rgba(52,211,153,0.3)",text:"#6EE7B7"},
+  };
+  const c=colors[color]||colors.blue;
+  return <span style={{background:c.bg,border:"1px solid "+c.border,color:c.text,fontSize:11,padding:"3px 10px",borderRadius:99,fontWeight:600,letterSpacing:"0.02em"}}>{children}</span>;
+}
 
 function ForceCtrl({label,color,val,dir,onVal,onDir,extra}){
-  const bc=color==="blue"?"#185FA5":color==="red"?"#993C1D":"#3B6D11";
+  const cols={blue:"#4A9EFF",red:"#FF6B6B",green:"#34D399"};
+  const bc=cols[color]||"#7C6FFF";
   return(
-    <div style={{background:"#fff",border:"1px solid #e5e5e5",borderRadius:12,padding:"10px 10px 8px",borderTop:"3px solid "+bc}}>
-      <div style={{fontSize:12,fontWeight:500,marginBottom:8}}>{label}</div>
-      <div style={{display:"flex",gap:4,marginBottom:8}}>
+    <GlassCard style={{borderTop:"2px solid "+bc,padding:"12px 14px 10px"}}>
+      <div style={{fontSize:12,fontWeight:600,marginBottom:10,color:bc,letterSpacing:"0.03em"}}>{label}</div>
+      <div style={{display:"flex",gap:6,marginBottom:10}}>
         {["left","right"].map(d=>{
           const active=dir===d;
-          const ast=d==="left"?{background:"#E6F1FB",borderColor:"#185FA5",color:"#0C447C",fontWeight:500}:{background:"#FAECE7",borderColor:"#993C1D",color:"#712B13",fontWeight:500};
-          return <button key={d} onClick={()=>onDir(d)} style={Object.assign({flex:1,padding:"3px 2px",border:"1px solid #ddd",borderRadius:8,background:"transparent",cursor:"pointer",fontSize:11,color:"#666"},active?ast:{})}>{d==="left"?"<- Esq.":"Dreta ->"}</button>;
+          return <button key={d} onClick={()=>onDir(d)} style={{
+            flex:1,padding:"5px 4px",
+            border:"1px solid "+(active?bc:"rgba(255,255,255,0.1)"),
+            borderRadius:8,cursor:"pointer",fontSize:11,fontWeight:active?600:400,
+            background:active?"rgba("+hexToRgb(bc)+",0.15)":"rgba(255,255,255,0.04)",
+            color:active?bc:"rgba(255,255,255,0.5)",
+            transition:"all .2s",
+          }}>{d==="left"?"← Esq.":"Dreta →"}</button>;
         })}
       </div>
-      <div style={{display:"flex",alignItems:"center",gap:6,marginBottom:4}}>
-        <input type="range" min={0} max={100} step={1} value={val} onChange={e=>onVal(+e.target.value)} style={{flex:1}}/>
-        <input type="number" min={0} max={100} value={val} onChange={e=>onVal(Math.min(100,Math.max(0,+e.target.value||0)))} style={{width:44,borderRadius:8,border:"1px solid #ddd",padding:"2px 4px",fontSize:12,textAlign:"center"}}/>
-        <span style={{fontSize:11,color:"#888"}}>N</span>
+      <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:4}}>
+        <input type="range" min={0} max={100} step={1} value={val} onChange={e=>onVal(+e.target.value)} style={{flex:1,accentColor:bc}}/>
+        <div style={{position:"relative"}}>
+          <input type="number" min={0} max={100} value={val} onChange={e=>onVal(Math.min(100,Math.max(0,+e.target.value||0)))}
+            style={{width:52,textAlign:"center",fontSize:14,fontWeight:700,color:bc,background:"rgba(0,0,0,0.3)",border:"1px solid rgba(255,255,255,0.15)",borderRadius:8,padding:"4px 6px"}}/>
+          <span style={{position:"absolute",right:-20,top:"50%",transform:"translateY(-50%)",fontSize:10,color:"rgba(255,255,255,0.4)"}}>N</span>
+        </div>
       </div>
       {extra}
-    </div>
+    </GlassCard>
   );
+}
+
+function hexToRgb(hex){
+  const r=parseInt(hex.slice(1,3),16),g=parseInt(hex.slice(3,5),16),b=parseInt(hex.slice(5,7),16);
+  return r+","+g+","+b;
 }
 
 function ExCard({id,num,question,tags,isText,savedVal,savedAttempts,onSaveCheck}){
@@ -120,22 +363,41 @@ function ExCard({id,num,question,tags,isText,savedVal,savedAttempts,onSaveCheck}
   function handle(){const n=attempts+1;setAttempts(n);const r=onSaveCheck(id,val,null,n);if(r.correct)setDone(true);setFb(r);}
   const attLabel=attempts>=2?" (-"+(attempts===2?"1/3":"2/3")+" pts)":"";
   return(
-    <div style={Object.assign({},CSS.card,{border:"1px solid "+(done?"#97C459":"#e5e5e5")})}>
-      <div style={{display:"flex",gap:10,marginBottom:"0.75rem"}}>
-        <div style={{width:24,height:24,borderRadius:"50%",background:done?"#EAF3DE":"#f5f5f5",color:done?"#3B6D11":"#888",fontSize:11,fontWeight:500,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>{done?"✓":num}</div>
-        <div>
-          <div style={{fontSize:13,lineHeight:1.5}}>{question}</div>
-          {tags&&<div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:4}}>{tags.map((t,i)=><span key={i} style={{background:i===0?"#EEEDFE":i===1?"#FAECE7":"#EAF3DE",color:i===0?"#3C3489":i===1?"#712B13":"#27500A",fontSize:11,padding:"2px 8px",borderRadius:99,fontWeight:500}}>{t}</span>)}</div>}
+    <GlassCard glow={done} style={{border:"1px solid "+(done?"rgba(52,211,153,0.4)":"rgba(255,255,255,0.1)")}}>
+      <div style={{display:"flex",gap:12,marginBottom:"0.75rem"}}>
+        <div style={{
+          width:28,height:28,borderRadius:"50%",flexShrink:0,
+          background:done?"linear-gradient(135deg,#34D399,#059669)":"rgba(255,255,255,0.08)",
+          color:done?"#fff":"rgba(255,255,255,0.4)",
+          fontSize:done?14:12,fontWeight:700,
+          display:"flex",alignItems:"center",justifyContent:"center",
+          boxShadow:done?"0 0 12px rgba(52,211,153,0.4)":"none",
+          transition:"all .3s",
+        }}>{done?"✓":num}</div>
+        <div style={{flex:1}}>
+          <div style={{fontSize:13,lineHeight:1.6,color:"rgba(255,255,255,0.9)",marginBottom:6}}>{question}</div>
+          {tags&&<div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+            {tags.map((t,i)=><Tag key={i} color={i===0?"blue":i===1?"red":"green"}>{t}</Tag>)}
+          </div>}
         </div>
       </div>
-      {isText?<input type="text" value={val} onChange={e=>setVal(e.target.value)} placeholder="FR = ? N, direccio..."/>:<input type="number" value={val} onChange={e=>setVal(e.target.value)} placeholder="FR = __ N" style={{marginBottom:6}}/>}
-      <div style={{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap",marginTop:6}}>
-        <button onClick={handle} style={CSS.btnP}>Desar i comprovar</button>
-        {attempts>0&&<span style={{fontSize:11,color:"#888"}}>Intent {attempts}{attLabel}</span>}
-        {done&&<span style={{fontSize:11,color:"#3B6D11"}}>Correcte</span>}
+      {isText
+        ? <input type="text" value={val} onChange={e=>setVal(e.target.value)} placeholder="FR = ? N, direccio..." style={{marginBottom:8}}/>
+        : <input type="number" value={val} onChange={e=>setVal(e.target.value)} placeholder="FR = __ N" style={{marginBottom:8}}/>
+      }
+      <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
+        <PrimaryBtn onClick={handle}>Desar i comprovar</PrimaryBtn>
+        {attempts>0&&<span style={{fontSize:11,color:"rgba(255,200,100,0.8)",fontWeight:500}}>Intent {attempts}{attLabel}</span>}
+        {done&&<span style={{fontSize:11,color:"#34D399",fontWeight:600,animation:"slideIn .3s ease"}}>✓ Correcte!</span>}
       </div>
-      {fb&&<div style={fb.ok?CSS.fbOk:CSS.fbErr}>{fb.msg}</div>}
-    </div>
+      {fb&&<div style={{
+        marginTop:8,padding:"8px 12px",borderRadius:10,fontSize:12,lineHeight:1.6,
+        background:fb.ok?"rgba(52,211,153,0.1)":"rgba(255,107,107,0.1)",
+        border:"1px solid "+(fb.ok?"rgba(52,211,153,0.3)":"rgba(255,107,107,0.3)"),
+        color:fb.ok?"#6EE7B7":"#FCA5A5",
+        animation:"slideIn .2s ease",
+      }}>{fb.ok?"✓ ":""}{fb.msg}</div>}
+    </GlassCard>
   );
 }
 
@@ -149,27 +411,46 @@ function MCCard({id,savedVal,savedAttempts,onSaveCheck}){
   function handle(){if(sel===null){setFb({ok:false,correct:false,msg:"Selecciona una opcio."});return;}const n=attempts+1;setAttempts(n);const r=onSaveCheck(id,String(sel),null,n);if(r.correct)setDone(true);setFb(r);}
   const attLabel=attempts>=2?" (-"+(attempts===2?"1/3":"2/3")+" pts)":"";
   return(
-    <div style={Object.assign({},CSS.card,{border:"1px solid "+(done?"#97C459":"#e5e5e5")})}>
-      <div style={{display:"flex",gap:10,marginBottom:"0.75rem"}}>
-        <div style={{width:24,height:24,borderRadius:"50%",background:done?"#EAF3DE":"#f5f5f5",color:done?"#3B6D11":"#888",fontSize:11,fontWeight:500,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>{done?"✓":id==="a13"?"R1":"R2"}</div>
-        <div style={{fontSize:13,lineHeight:1.5}}>{qdata.q}</div>
+    <GlassCard glow={done} style={{border:"1px solid "+(done?"rgba(52,211,153,0.4)":"rgba(255,255,255,0.1)")}}>
+      <div style={{display:"flex",gap:12,marginBottom:"0.75rem"}}>
+        <div style={{
+          width:28,height:28,borderRadius:"50%",flexShrink:0,
+          background:done?"linear-gradient(135deg,#34D399,#059669)":"rgba(255,255,255,0.08)",
+          color:done?"#fff":"rgba(255,255,255,0.5)",
+          fontSize:done?14:11,fontWeight:700,
+          display:"flex",alignItems:"center",justifyContent:"center",
+          boxShadow:done?"0 0 12px rgba(52,211,153,0.4)":"none",
+        }}>{done?"✓":id==="a13"?"R1":"R2"}</div>
+        <div style={{fontSize:13,lineHeight:1.6,color:"rgba(255,255,255,0.9)"}}>{qdata.q}</div>
       </div>
-      <div style={{display:"flex",flexDirection:"column",gap:6,marginBottom:10}}>
+      <div style={{display:"flex",flexDirection:"column",gap:8,marginBottom:10}}>
         {qdata.opts.map((opt,i)=>{
           const isSel=sel===i,isC=fb&&i===qdata.correct,isW=fb&&isSel&&i!==qdata.correct;
-          return <button key={i} onClick={()=>{if(!done)setSel(i);}} style={{textAlign:"left",padding:"8px 12px",borderRadius:8,border:"1.5px solid "+(isC?"#3B6D11":isW?"#A32D2D":isSel?"#7F77DD":"#e5e5e5"),background:isC?"#EAF3DE":isW?"#FCEBEB":isSel?"#EEEDFE":"#f9f9f9",cursor:done?"default":"pointer",fontSize:13,color:isC?"#27500A":isW?"#791F1F":isSel?"#3C3489":"#222"}}>
-            <span style={{fontWeight:500,marginRight:8}}>{["A","B","C"][i]})</span>{opt}
+          return <button key={i} onClick={()=>{if(!done)setSel(i);}} style={{
+            textAlign:"left",padding:"10px 14px",borderRadius:10,
+            border:"1.5px solid "+(isC?"rgba(52,211,153,0.6)":isW?"rgba(255,107,107,0.6)":isSel?"rgba(124,111,255,0.6)":"rgba(255,255,255,0.1)"),
+            background:isC?"rgba(52,211,153,0.1)":isW?"rgba(255,107,107,0.1)":isSel?"rgba(124,111,255,0.1)":"rgba(255,255,255,0.03)",
+            cursor:done?"default":"pointer",fontSize:13,
+            color:isC?"#6EE7B7":isW?"#FCA5A5":isSel?"#C4B5FD":"rgba(255,255,255,0.8)",
+            transition:"all .2s",
+          }}>
+            <span style={{fontWeight:700,marginRight:10,opacity:0.7}}>{["A","B","C"][i]})</span>{opt}
             {isC&&<span style={{float:"right"}}>✓</span>}{isW&&<span style={{float:"right"}}>✗</span>}
           </button>;
         })}
       </div>
-      <div style={{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}}>
-        <button onClick={handle} disabled={done} style={Object.assign({},CSS.btnP,{background:done?"#ccc":"#7F77DD",cursor:done?"default":"pointer"})}>Desar i comprovar</button>
-        {attempts>0&&<span style={{fontSize:11,color:"#888"}}>Intent {attempts}{attLabel}</span>}
-        {done&&<span style={{fontSize:11,color:"#3B6D11"}}>Correcte</span>}
+      <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
+        <PrimaryBtn onClick={handle} disabled={done}>Desar i comprovar</PrimaryBtn>
+        {attempts>0&&<span style={{fontSize:11,color:"rgba(255,200,100,0.8)",fontWeight:500}}>Intent {attempts}{attLabel}</span>}
+        {done&&<span style={{fontSize:11,color:"#34D399",fontWeight:600}}>✓ Correcte!</span>}
       </div>
-      {fb&&<div style={fb.ok?CSS.fbOk:CSS.fbErr}>{fb.msg}</div>}
-    </div>
+      {fb&&<div style={{
+        marginTop:8,padding:"8px 12px",borderRadius:10,fontSize:12,lineHeight:1.6,
+        background:fb.ok?"rgba(52,211,153,0.1)":"rgba(255,107,107,0.1)",
+        border:"1px solid "+(fb.ok?"rgba(52,211,153,0.3)":"rgba(255,107,107,0.3)"),
+        color:fb.ok?"#6EE7B7":"#FCA5A5",
+      }}>{fb.msg}</div>}
+    </GlassCard>
   );
 }
 
@@ -183,32 +464,48 @@ function VMCard({savedVal,savedVM,savedAttempts,onSaveCheck}){
   function handle(){const n=attempts+1;setAttempts(n);const r=onSaveCheck("a15",val,vm,n);if(r.correct)setDone(true);setFb(r);}
   const attLabel=attempts>=2?" (-"+(attempts===2?"1/3":"2/3")+" pts)":"";
   return(
-    <div style={Object.assign({},CSS.card,{border:"1px solid "+(done?"#97C459":"#e5e5e5")})}>
-      <div style={{display:"flex",gap:10,marginBottom:"0.75rem"}}>
-        <div style={{width:24,height:24,borderRadius:"50%",background:done?"#EAF3DE":"#f5f5f5",color:done?"#3B6D11":"#888",fontSize:11,fontWeight:500,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>{done?"✓":"R3"}</div>
+    <GlassCard glow={done} style={{border:"1px solid "+(done?"rgba(52,211,153,0.4)":"rgba(255,255,255,0.1)")}}>
+      <div style={{display:"flex",gap:12,marginBottom:"0.75rem"}}>
+        <div style={{width:28,height:28,borderRadius:"50%",flexShrink:0,background:done?"linear-gradient(135deg,#34D399,#059669)":"rgba(255,255,255,0.08)",color:done?"#fff":"rgba(255,255,255,0.5)",fontSize:done?14:11,fontWeight:700,display:"flex",alignItems:"center",justifyContent:"center",boxShadow:done?"0 0 12px rgba(52,211,153,0.4)":"none"}}>{done?"✓":"R3"}</div>
         <div>
-          <div style={{fontSize:13,lineHeight:1.5}}>Veritat o mentida? Justifica la resposta.</div>
-          <div style={{fontSize:13,color:"#888",marginTop:4,fontStyle:"italic"}}>"Si una forca es molt gran, el cos sempre es moura."</div>
+          <div style={{fontSize:13,lineHeight:1.6,color:"rgba(255,255,255,0.9)"}}>Veritat o mentida? Justifica la resposta.</div>
+          <div style={{fontSize:12,color:"rgba(255,255,255,0.4)",marginTop:4,fontStyle:"italic"}}>"Si una forca es molt gran, el cos sempre es moura."</div>
         </div>
       </div>
-      <div style={{display:"flex",gap:8,marginBottom:8}}>
-        {["V","M"].map(v=><button key={v} onClick={()=>setVm(v)} style={{padding:"5px 16px",border:"1px solid "+(vm===v?"#534AB7":"#ddd"),borderRadius:8,cursor:"pointer",fontSize:13,background:vm===v?"#EEEDFE":"transparent",color:vm===v?"#3C3489":"#666",fontWeight:vm===v?500:400}}>{v==="V"?"Veritat":"Mentida"}</button>)}
+      <div style={{display:"flex",gap:8,marginBottom:10}}>
+        {["V","M"].map(v=><button key={v} onClick={()=>setVm(v)} style={{
+          padding:"8px 20px",borderRadius:10,cursor:"pointer",fontSize:13,fontWeight:600,
+          border:"1.5px solid "+(vm===v?"rgba(124,111,255,0.6)":"rgba(255,255,255,0.1)"),
+          background:vm===v?"rgba(124,111,255,0.15)":"rgba(255,255,255,0.04)",
+          color:vm===v?"#C4B5FD":"rgba(255,255,255,0.5)",
+          transition:"all .2s",
+        }}>{v==="V"?"✓ Veritat":"✗ Mentida"}</button>)}
       </div>
-      <textarea value={val} onChange={e=>setVal(e.target.value)} placeholder="Justificacio..." style={{height:68,resize:"vertical",marginBottom:6}}/>
-      <div style={{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}}>
-        <button onClick={handle} style={CSS.btnP}>Desar i comprovar</button>
-        {attempts>0&&<span style={{fontSize:11,color:"#888"}}>Intent {attempts}{attLabel}</span>}
-        {done&&<span style={{fontSize:11,color:"#3B6D11"}}>Correcte</span>}
+      <textarea value={val} onChange={e=>setVal(e.target.value)} placeholder="Escriu la teva justificacio..." style={{height:72,resize:"vertical",marginBottom:8}}/>
+      <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
+        <PrimaryBtn onClick={handle}>Desar i comprovar</PrimaryBtn>
+        {attempts>0&&<span style={{fontSize:11,color:"rgba(255,200,100,0.8)",fontWeight:500}}>Intent {attempts}{attLabel}</span>}
+        {done&&<span style={{fontSize:11,color:"#34D399",fontWeight:600}}>✓ Correcte!</span>}
       </div>
-      {fb&&<div style={fb.ok?CSS.fbOk:CSS.fbErr}>{fb.msg}</div>}
-    </div>
+      {fb&&<div style={{marginTop:8,padding:"8px 12px",borderRadius:10,fontSize:12,lineHeight:1.6,background:fb.ok?"rgba(52,211,153,0.1)":"rgba(255,107,107,0.1)",border:"1px solid "+(fb.ok?"rgba(52,211,153,0.3)":"rgba(255,107,107,0.3)"),color:fb.ok?"#6EE7B7":"#FCA5A5"}}>{fb.msg}</div>}
+    </GlassCard>
   );
 }
 
 function PartHdr({n,title,sub}){
-  return <div style={{display:"flex",alignItems:"center",gap:10,margin:"1.5rem 0 1rem"}}>
-    <div style={{width:28,height:28,borderRadius:"50%",background:"#EEEDFE",color:"#3C3489",fontSize:13,fontWeight:500,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>{n}</div>
-    <div><div style={{fontSize:15,fontWeight:500}}>{title}</div><div style={{fontSize:12,color:"#888"}}>{sub}</div></div>
+  return <div style={{display:"flex",alignItems:"center",gap:14,margin:"2rem 0 1rem"}}>
+    <div style={{
+      width:36,height:36,borderRadius:10,
+      background:"linear-gradient(135deg,#7C6FFF,#5B4FF0)",
+      color:"#fff",fontSize:15,fontWeight:700,
+      display:"flex",alignItems:"center",justifyContent:"center",
+      boxShadow:"0 4px 16px rgba(124,111,255,0.4)",
+      flexShrink:0,
+    }}>{n}</div>
+    <div>
+      <div style={{fontSize:16,fontWeight:700,color:"#fff",letterSpacing:"-0.01em"}}>{title}</div>
+      <div style={{fontSize:12,color:"rgba(255,255,255,0.4)",marginTop:1}}>{sub}</div>
+    </div>
   </div>;
 }
 
@@ -216,18 +513,19 @@ function StudentCard({student}){
   const answers=student.answers||{},att=student.attempts||{};
   const sc=calcScore(answers,att);
   const nota=sc.nota;
-  const nc=nota>=5?"#27500A":nota>=3?"#854F0B":"#791F1F";
-  const nb=nota>=5?"#EAF3DE":nota>=3?"#FAEEDA":"#FCEBEB";
+  const nc=nota>=5?"#34D399":nota>=3?"#FBBF24":"#F87171";
+  const nb=nota>=5?"rgba(52,211,153,0.1)":nota>=3?"rgba(251,191,36,0.1)":"rgba(248,113,113,0.1)";
+  const nb2=nota>=5?"rgba(52,211,153,0.3)":nota>=3?"rgba(251,191,36,0.3)":"rgba(248,113,113,0.3)";
   return(
-    <div style={CSS.card}>
-      <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:"0.75rem",paddingBottom:"0.75rem",borderBottom:"1px solid #f0f0f0"}}>
+    <GlassCard>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:"0.75rem",paddingBottom:"0.75rem",borderBottom:"1px solid rgba(255,255,255,0.08)"}}>
         <div>
-          <div style={{fontSize:14,fontWeight:500}}>{student.name}</div>
-          <div style={{fontSize:11,color:"#888",marginTop:2}}>{student.submitted?"Enviat":"En progres"} · {student.ts?new Date(student.ts).toLocaleString("ca-ES"):"—"}</div>
+          <div style={{fontSize:14,fontWeight:700,color:"#fff"}}>{student.name}</div>
+          <div style={{fontSize:11,color:"rgba(255,255,255,0.35)",marginTop:3}}>{student.submitted?"✅ Enviat":"📝 En progres"} · {student.ts?new Date(student.ts).toLocaleString("ca-ES"):"—"}</div>
         </div>
-        <div style={{background:nb,color:nc,borderRadius:8,padding:"6px 14px",textAlign:"center",minWidth:70}}>
-          <div style={{fontSize:22,fontWeight:500,lineHeight:1}}>{nota.toFixed(1)}</div>
-          <div style={{fontSize:10,marginTop:2}}>{sc.pts}/{sc.max} pts</div>
+        <div style={{background:nb,border:"1px solid "+nb2,borderRadius:12,padding:"8px 16px",textAlign:"center",minWidth:80}}>
+          <div style={{fontSize:26,fontWeight:800,lineHeight:1,color:nc}}>{nota.toFixed(1)}</div>
+          <div style={{fontSize:10,marginTop:2,color:"rgba(255,255,255,0.4)"}}>/ {sc.max} pts</div>
         </div>
       </div>
       {QS.map((q,qi)=>{
@@ -242,21 +540,22 @@ function StudentCard({student}){
         const disp=isMC?(MCQ[q].opts[parseInt(val)]||val):q==="a15"?(answers.vm==="M"?"Mentida (correcte)":"Veritat (incorrecte)"):val;
         return(
           <div key={q} style={{marginBottom:8}}>
-            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:2,flexWrap:"wrap",gap:4}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:3,flexWrap:"wrap",gap:4}}>
               <div style={{display:"flex",alignItems:"center",gap:6}}>
-                <span style={{fontSize:11,color:"#888"}}>{QLBLS[qi]}</span>
-                {nAtt>1&&<span style={{fontSize:10,padding:"1px 6px",borderRadius:99,background:"#FAEEDA",color:"#854F0B",fontWeight:500}}>{nAtt} intents</span>}
+                <span style={{fontSize:11,color:"rgba(255,255,255,0.4)",fontWeight:500}}>{QLBLS[qi]}</span>
+                {nAtt>1&&<span style={{fontSize:10,padding:"1px 6px",borderRadius:99,background:"rgba(251,191,36,0.15)",color:"#FCD34D",fontWeight:600}}>{nAtt} intents</span>}
               </div>
-              {isCorrect!==null&&<span style={{fontSize:11,padding:"1px 8px",borderRadius:99,background:isCorrect?"#EAF3DE":"#FCEBEB",color:isCorrect?"#27500A":"#791F1F",fontWeight:500}}>{isCorrect?earned:0}/{w} pts{nAtt>1&&isCorrect?" (x"+(nAtt===2?"2/3":"1/3")+")":""}</span>}
+              {isCorrect!==null&&<span style={{fontSize:11,padding:"2px 8px",borderRadius:99,background:isCorrect?"rgba(52,211,153,0.15)":"rgba(248,113,113,0.15)",color:isCorrect?"#34D399":"#F87171",fontWeight:600}}>{isCorrect?earned:0}/{w}{nAtt>1&&isCorrect?" (x"+(nAtt===2?"2/3":"1/3")+")":""}</span>}
             </div>
-            <div style={{fontSize:13,background:"#f8f8f8",padding:"4px 8px",borderRadius:8}}>{disp}</div>
+            <div style={{fontSize:12,color:"rgba(255,255,255,0.6)",background:"rgba(255,255,255,0.04)",padding:"5px 10px",borderRadius:8,border:"1px solid rgba(255,255,255,0.07)"}}>{disp}</div>
           </div>
         );
       })}
-    </div>
+    </GlassCard>
   );
 }
 
+// ── APP PRINCIPAL ─────────────────────────────
 function App(){
   const [screen,setScreen]=useState("login");
   const [tab,setTab]=useState("sim");
@@ -319,98 +618,182 @@ function App(){
   function doSubmit(){persist(userKey,{name:userName,ts:Date.now(),answers,attempts,submitted:true});setSubmitted(true);}
   function doProfLogin(){if(profInp===PROF_PASS){setProfOk(true);setProfErr(false);setStudents(listAll());}else setProfErr(true);}
 
-  const pillSt=fr===0?{background:"#EAF3DE",color:"#3B6D11"}:fr<0?{background:"#E6F1FB",color:"#0C447C"}:{background:"#FAECE7",color:"#712B13"};
-  function tabSt(t){return{padding:"8px 14px",border:"none",background:"transparent",cursor:"pointer",fontSize:13,color:tab===t?"#222":"#888",borderBottom:tab===t?"2px solid #7F77DD":"2px solid transparent",fontWeight:tab===t?500:400,marginBottom:-1};}
+  const pillColors=fr===0
+    ?{bg:"rgba(52,211,153,0.15)",border:"rgba(52,211,153,0.4)",text:"#34D399"}
+    :fr<0
+      ?{bg:"rgba(74,158,255,0.15)",border:"rgba(74,158,255,0.4)",text:"#4A9EFF"}
+      :{bg:"rgba(255,107,107,0.15)",border:"rgba(255,107,107,0.4)",text:"#FF6B6B"};
+
+  function tabSt(t){return{
+    padding:"9px 18px",border:"none",background:tab===t?"rgba(124,111,255,0.2)":"transparent",
+    cursor:"pointer",fontSize:13,
+    color:tab===t?"#C4B5FD":"rgba(255,255,255,0.4)",
+    borderRadius:10,fontWeight:tab===t?600:400,
+    borderBottom:tab===t?"2px solid #7C6FFF":"2px solid transparent",
+    transition:"all .2s",letterSpacing:"0.01em",
+  };}
 
   if(screen==="login")return(
-    <div style={{display:"flex",justifyContent:"center",padding:"2rem 1rem",minHeight:"100vh"}}>
-      <div style={{background:"#fff",border:"1px solid #e5e5e5",borderRadius:12,padding:"2rem",width:"100%",maxWidth:380,height:"fit-content",marginTop:"2rem"}}>
-        <div style={{textAlign:"center",marginBottom:"1.5rem"}}>
-          <div style={{fontSize:40,marginBottom:8}}>🪢</div>
-          <h1 style={{fontSize:20,fontWeight:500,margin:"0 0 4px"}}>El joc de la corda</h1>
-          <p style={{fontSize:13,color:"#888",lineHeight:1.6}}>Simulador de forces · 2n ESO<br/>Introdueix el teu nom per comencar.</p>
+    <div style={{display:"flex",justifyContent:"center",alignItems:"center",minHeight:"100vh",padding:"2rem 1rem"}}>
+      <div style={{
+        background:"rgba(255,255,255,0.06)",backdropFilter:"blur(20px)",
+        border:"1px solid rgba(255,255,255,0.12)",
+        borderRadius:24,padding:"2.5rem",width:"100%",maxWidth:400,
+        boxShadow:"0 25px 60px rgba(0,0,0,0.5)",
+        animation:"fadeIn .5s ease",
+      }}>
+        <div style={{textAlign:"center",marginBottom:"2rem"}}>
+          <div style={{fontSize:52,marginBottom:12,animation:"bounce 2s infinite"}}>🪢</div>
+          <h1 style={{fontSize:24,fontWeight:800,margin:"0 0 6px",background:"linear-gradient(135deg,#C4B5FD,#7C6FFF)",WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent",letterSpacing:"-0.02em"}}>El joc de la corda</h1>
+          <p style={{fontSize:13,color:"rgba(255,255,255,0.4)",lineHeight:1.7}}>Simulador de forces · 2n ESO<br/>Introdueix el teu nom per comencar.</p>
         </div>
-        <input type="text" value={nameInput} onChange={e=>setNameInput(e.target.value)} onKeyDown={e=>e.key==="Enter"&&doLogin()} placeholder="Nom i cognoms" style={{marginBottom:10}}/>
-        {loginErr&&<p style={{fontSize:12,color:"#791F1F",marginBottom:8}}>Introdueix el teu nom per continuar.</p>}
-        <button onClick={doLogin} style={{width:"100%",background:"#7F77DD",color:"#fff",border:"none",borderRadius:8,padding:"9px 20px",cursor:"pointer",fontSize:13,fontWeight:500}}>Entrar</button>
+        <input type="text" value={nameInput} onChange={e=>setNameInput(e.target.value)} onKeyDown={e=>e.key==="Enter"&&doLogin()} placeholder="Nom i cognoms" style={{marginBottom:12,fontSize:14}}/>
+        {loginErr&&<p style={{fontSize:12,color:"#FCA5A5",marginBottom:8,textAlign:"center"}}>Introdueix el teu nom per continuar.</p>}
+        <PrimaryBtn onClick={doLogin} style={{width:"100%",padding:"11px 20px",fontSize:14,borderRadius:12}}>
+          Comença l'activitat →
+        </PrimaryBtn>
+        <p style={{fontSize:11,color:"rgba(255,255,255,0.2)",textAlign:"center",marginTop:16}}>Les teves respostes es guardaran automàticament</p>
       </div>
     </div>
   );
 
   return(
-    <div style={{padding:"1rem",maxWidth:700,margin:"0 auto"}}>
-      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:"1.5rem",padding:"8px 12px",background:"#f5f5f5",borderRadius:8}}>
-        <span style={{fontSize:13,color:"#666"}}>👤 <strong>{userName}</strong></span>
-        <button onClick={()=>{setScreen("login");setUserName("");setNameInput("");setAnswers({});setAttempts({});setSubmitted(false);}} style={{background:"transparent",border:"1px solid #ddd",borderRadius:8,padding:"4px 10px",cursor:"pointer",fontSize:12,color:"#666"}}>Canviar usuari</button>
-      </div>
-      <div style={{display:"flex",gap:4,borderBottom:"1px solid #eee",marginBottom:"1.5rem"}}>
-        {[["sim","Simulador"],["act","Activitat"],["prof","Profesor/a"]].map(([t,l])=><button key={t} style={tabSt(t)} onClick={()=>setTab(t)}>{l}</button>)}
+    <div style={{padding:"1rem",maxWidth:760,margin:"0 auto"}}>
+
+      {/* Header */}
+      <div style={{
+        display:"flex",alignItems:"center",justifyContent:"space-between",
+        marginBottom:"1.5rem",padding:"10px 16px",
+        background:"rgba(255,255,255,0.05)",
+        backdropFilter:"blur(12px)",
+        border:"1px solid rgba(255,255,255,0.1)",
+        borderRadius:14,
+      }}>
+        <div style={{display:"flex",alignItems:"center",gap:10}}>
+          <span style={{fontSize:20}}>🪢</span>
+          <div>
+            <div style={{fontSize:13,fontWeight:700,color:"#C4B5FD",letterSpacing:"0.01em"}}>El joc de la corda</div>
+            <div style={{fontSize:11,color:"rgba(255,255,255,0.3)"}}>👤 {userName}</div>
+          </div>
+        </div>
+        <SecondaryBtn onClick={()=>{setScreen("login");setUserName("");setNameInput("");setAnswers({});setAttempts({});setSubmitted(false);}}>
+          Canviar usuari
+        </SecondaryBtn>
       </div>
 
+      {/* Tabs */}
+      <div style={{display:"flex",gap:4,marginBottom:"1.5rem",background:"rgba(0,0,0,0.2)",borderRadius:14,padding:4}}>
+        {[["sim","⚡ Simulador"],["act","📝 Activitat"],["prof","🔒 Profesor/a"]].map(([t,l])=>(
+          <button key={t} style={tabSt(t)} onClick={()=>setTab(t)}>{l}</button>
+        ))}
+      </div>
+
+      {/* SIMULADOR */}
       {tab==="sim"&&(
-        <div>
+        <div style={{animation:"fadeIn .3s ease"}}>
           <div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:10,marginBottom:"1rem"}}>
-            <ForceCtrl label="Equip esquerra (F1)" color="blue" val={v1} dir={d1} onVal={setV1} onDir={setD1}/>
-            <ForceCtrl label="Equip dreta (F2)" color="red" val={v2} dir={d2} onVal={setV2} onDir={setD2}/>
-            <ForceCtrl label="Forca extra (F3)" color="green" val={v3} dir={d3} onVal={setV3} onDir={setD3} extra={<div style={{display:"flex",alignItems:"center",gap:6,marginTop:4}}><input type="checkbox" id="f3on" checked={f3on} onChange={e=>setF3on(e.target.checked)}/><label htmlFor="f3on" style={{fontSize:12,color:"#888",cursor:"pointer"}}>Activar F3</label></div>}/>
+            <ForceCtrl label="🔵 Equip esquerra (F₁)" color="blue" val={v1} dir={d1} onVal={setV1} onDir={setD1}/>
+            <ForceCtrl label="🔴 Equip dreta (F₂)" color="red" val={v2} dir={d2} onVal={setV2} onDir={setD2}/>
+            <ForceCtrl label="🟢 Força extra (F₃)" color="green" val={v3} dir={d3} onVal={setV3} onDir={setD3} extra={
+              <div style={{display:"flex",alignItems:"center",gap:8,marginTop:6}}>
+                <input type="checkbox" id="f3on" checked={f3on} onChange={e=>setF3on(e.target.checked)} style={{accentColor:"#34D399",width:16,height:16,cursor:"pointer"}}/>
+                <label htmlFor="f3on" style={{fontSize:12,color:"rgba(255,255,255,0.5)",cursor:"pointer"}}>Activar F₃</label>
+              </div>}
+            />
           </div>
-          <div style={{background:"#f5f5f5",borderRadius:12,padding:"0.75rem",marginBottom:"0.75rem"}}><SimCanvas f1={f1} f2={f2} f3={f3} f3on={f3on}/></div>
-          <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:8,padding:"0.75rem 1rem",background:"#f5f5f5",borderRadius:12}}>
-            <div><div style={{fontSize:12,color:"#888",marginBottom:2}}>Forca resultant (FR)</div><div style={{fontSize:24,fontWeight:500}}>{(fr>0?"+":"")+fr} N</div></div>
-            <div><div style={{fontSize:12,color:"#888",marginBottom:2}}>Estat</div><div style={Object.assign({padding:"4px 12px",borderRadius:99,fontSize:12,fontWeight:500},pillSt)}>{fr===0?"Equilibri":fr<0?"Mou a l'esquerra":"Mou a la dreta"}</div></div>
-            <div><div style={{fontSize:12,color:"#888",marginBottom:2}}>Formula</div><div style={{fontSize:12,color:"#888",fontFamily:"monospace"}}>{f3on?"FR=F1+F2+F3":"FR=F1+F2"}</div></div>
+
+          {/* Canvas */}
+          <GlassCard style={{padding:"1rem",marginBottom:"1rem"}}>
+            <SimCanvas f1={f1} f2={f2} f3={f3} f3on={f3on}/>
+          </GlassCard>
+
+          {/* Resultats */}
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:10}}>
+            <GlassCard style={{textAlign:"center",padding:"1rem 0.75rem",marginBottom:0}}>
+              <div style={{fontSize:11,color:"rgba(255,255,255,0.4)",marginBottom:4,fontWeight:500}}>FORÇA RESULTANT</div>
+              <div style={{fontSize:28,fontWeight:800,color:"#C4B5FD",letterSpacing:"-0.02em"}}>{(fr>0?"+":"")+fr}<span style={{fontSize:14,fontWeight:400,color:"rgba(255,255,255,0.4)",marginLeft:4}}>N</span></div>
+            </GlassCard>
+            <GlassCard style={{textAlign:"center",padding:"1rem 0.75rem",marginBottom:0}}>
+              <div style={{fontSize:11,color:"rgba(255,255,255,0.4)",marginBottom:6,fontWeight:500}}>ESTAT</div>
+              <div style={{display:"inline-block",padding:"5px 14px",borderRadius:99,fontSize:12,fontWeight:700,background:pillColors.bg,border:"1px solid "+pillColors.border,color:pillColors.text}}>
+                {fr===0?"⚖️ Equilibri":fr<0?"← Esquerra":"Dreta →"}
+              </div>
+            </GlassCard>
+            <GlassCard style={{textAlign:"center",padding:"1rem 0.75rem",marginBottom:0}}>
+              <div style={{fontSize:11,color:"rgba(255,255,255,0.4)",marginBottom:4,fontWeight:500}}>FÓRMULA</div>
+              <div style={{fontSize:13,color:"rgba(255,255,255,0.7)",fontFamily:"monospace",fontWeight:600}}>{f3on?"F₁+F₂+F₃":"F₁+F₂"}</div>
+              <div style={{fontSize:11,color:"rgba(255,255,255,0.3)",fontFamily:"monospace",marginTop:2}}>=FR</div>
+            </GlassCard>
           </div>
         </div>
       )}
 
+      {/* ACTIVITAT */}
       {tab==="act"&&(
-        <div>
-          <div style={{marginBottom:"1.5rem"}}>
-            <div style={{display:"flex",justifyContent:"space-between",fontSize:12,color:"#888",marginBottom:6}}><span>Progres</span><span>{filledCount}/{QS.length} respostes</span></div>
-            <div style={{height:8,background:"#eee",borderRadius:99,overflow:"hidden"}}><div style={{height:"100%",background:"#7F77DD",borderRadius:99,width:progPct+"%",transition:"width .4s"}}/></div>
-          </div>
-          <PartHdr n="1" title="Prediccio i observacio" sub="Calcula la FR i comprova-ho al simulador"/>
-          <ExCard id="a1" num="A" question="Calcula la forca resultant" tags={["F1=50N <-","F2=50N ->"]} isText savedVal={answers.a1} savedAttempts={attempts.a1} onSaveCheck={saveAnswer}/>
-          <ExCard id="a2" num="B" question="Calcula la FR. En quin sentit es moura la corda?" tags={["F1=70N <-","F2=40N ->"]} isText savedVal={answers.a2} savedAttempts={attempts.a2} onSaveCheck={saveAnswer}/>
-          <ExCard id="a3" num="C" question="Calcula la FR i indica la direccio" tags={["F1=30N <-","F2=80N ->"]} isText savedVal={answers.a3} savedAttempts={attempts.a3} onSaveCheck={saveAnswer}/>
-          <ExCard id="a4" num="D" question="Calcula la FR. Quin equip guanya?" tags={["F1=45N <-","F2=65N ->"]} isText savedVal={answers.a4} savedAttempts={attempts.a4} onSaveCheck={saveAnswer}/>
-          <ExCard id="a5" num="E" question="Calcula la FR i indica la direccio" tags={["F1=90N <-","F2=30N ->"]} isText savedVal={answers.a5} savedAttempts={attempts.a5} onSaveCheck={saveAnswer}/>
-          <ExCard id="a6" num="F" question="Calcula la FR. Quin es l'estat del sistema?" tags={["F1=55N <-","F2=55N ->"]} isText savedVal={answers.a6} savedAttempts={attempts.a6} onSaveCheck={saveAnswer}/>
-          <PartHdr n="2" title="Calcul amb tres forces" sub="Activa F3 al simulador per verificar"/>
-          <ExCard id="a7" num="1" question="Calcula la forca resultant" tags={["F1=45N <-","F2=30N ->"]} savedVal={answers.a7} savedAttempts={attempts.a7} onSaveCheck={saveAnswer}/>
-          <ExCard id="a8" num="2" question="Activa F3. Calcula la FR total" tags={["F1=20N <-","F2=55N ->","F3=15N <-"]} savedVal={answers.a8} savedAttempts={attempts.a8} onSaveCheck={saveAnswer}/>
-          <ExCard id="a9" num="3" question="Repte: volem equilibri (FR=0). Quant ha de valer F3?" tags={["F1=100N <-","F2=60N ->","F3=?N ->"]} savedVal={answers.a9} savedAttempts={attempts.a9} onSaveCheck={saveAnswer}/>
-          <ExCard id="a10" num="4" question="Calcula la FR total" tags={["F1=40N <-","F2=25N ->","F3=45N ->"]} savedVal={answers.a10} savedAttempts={attempts.a10} onSaveCheck={saveAnswer}/>
-          <ExCard id="a11" num="5" question="Volem equilibri. Quant ha de valer F3?" tags={["F1=70N <-","F2=30N ->","F3=?N <-"]} savedVal={answers.a11} savedAttempts={attempts.a11} onSaveCheck={saveAnswer}/>
-          <ExCard id="a12" num="6" question="Calcula la FR total" tags={["F1=60N <-","F2=20N ->","F3=15N <-"]} savedVal={answers.a12} savedAttempts={attempts.a12} onSaveCheck={saveAnswer}/>
-          <PartHdr n="3" title="Reflexio" sub="Tria l'opcio correcta"/>
+        <div style={{animation:"fadeIn .3s ease"}}>
+          {/* Barra progrés */}
+          <GlassCard style={{padding:"1rem 1.25rem",marginBottom:"1.5rem"}}>
+            <div style={{display:"flex",justifyContent:"space-between",fontSize:12,marginBottom:8}}>
+              <span style={{fontWeight:600,color:"rgba(255,255,255,0.7)"}}>Progrés de l'activitat</span>
+              <span style={{color:"#C4B5FD",fontWeight:700}}>{filledCount}/{QS.length}</span>
+            </div>
+            <div style={{height:8,background:"rgba(255,255,255,0.08)",borderRadius:99,overflow:"hidden"}}>
+              <div style={{height:"100%",background:"linear-gradient(90deg,#7C6FFF,#34D399)",borderRadius:99,width:progPct+"%",transition:"width .5s ease",boxShadow:"0 0 10px rgba(124,111,255,0.5)"}}/>
+            </div>
+            <div style={{fontSize:11,color:"rgba(255,255,255,0.3)",marginTop:6}}>{progPct}% completat</div>
+          </GlassCard>
+
+          <PartHdr n="1" title="Predicció i observació" sub="Calcula la FR i comprova-ho al simulador"/>
+          <ExCard id="a1" num="A" question="Calcula la forca resultant" tags={["F₁=50N ←","F₂=50N →"]} isText savedVal={answers.a1} savedAttempts={attempts.a1} onSaveCheck={saveAnswer}/>
+          <ExCard id="a2" num="B" question="Calcula la FR. En quin sentit es moura la corda?" tags={["F₁=70N ←","F₂=40N →"]} isText savedVal={answers.a2} savedAttempts={attempts.a2} onSaveCheck={saveAnswer}/>
+          <ExCard id="a3" num="C" question="Calcula la FR i indica la direccio" tags={["F₁=30N ←","F₂=80N →"]} isText savedVal={answers.a3} savedAttempts={attempts.a3} onSaveCheck={saveAnswer}/>
+          <ExCard id="a4" num="D" question="Calcula la FR. Quin equip guanya?" tags={["F₁=45N ←","F₂=65N →"]} isText savedVal={answers.a4} savedAttempts={attempts.a4} onSaveCheck={saveAnswer}/>
+          <ExCard id="a5" num="E" question="Calcula la FR i indica la direccio" tags={["F₁=90N ←","F₂=30N →"]} isText savedVal={answers.a5} savedAttempts={attempts.a5} onSaveCheck={saveAnswer}/>
+          <ExCard id="a6" num="F" question="Calcula la FR. Quin es l'estat del sistema?" tags={["F₁=55N ←","F₂=55N →"]} isText savedVal={answers.a6} savedAttempts={attempts.a6} onSaveCheck={saveAnswer}/>
+
+          <PartHdr n="2" title="Càlcul amb tres forces" sub="Activa F₃ al simulador per verificar"/>
+          <ExCard id="a7" num="1" question="Calcula la forca resultant" tags={["F₁=45N ←","F₂=30N →"]} savedVal={answers.a7} savedAttempts={attempts.a7} onSaveCheck={saveAnswer}/>
+          <ExCard id="a8" num="2" question="Activa F3. Calcula la FR total" tags={["F₁=20N ←","F₂=55N →","F₃=15N ←"]} savedVal={answers.a8} savedAttempts={attempts.a8} onSaveCheck={saveAnswer}/>
+          <ExCard id="a9" num="3" question="Repte: volem equilibri (FR=0). Quant ha de valer F3?" tags={["F₁=100N ←","F₂=60N →","F₃=?N →"]} savedVal={answers.a9} savedAttempts={attempts.a9} onSaveCheck={saveAnswer}/>
+          <ExCard id="a10" num="4" question="Calcula la FR total" tags={["F₁=40N ←","F₂=25N →","F₃=45N →"]} savedVal={answers.a10} savedAttempts={attempts.a10} onSaveCheck={saveAnswer}/>
+          <ExCard id="a11" num="5" question="Volem equilibri. Quant ha de valer F3?" tags={["F₁=70N ←","F₂=30N →","F₃=?N ←"]} savedVal={answers.a11} savedAttempts={attempts.a11} onSaveCheck={saveAnswer}/>
+          <ExCard id="a12" num="6" question="Calcula la FR total" tags={["F₁=60N ←","F₂=20N →","F₃=15N ←"]} savedVal={answers.a12} savedAttempts={attempts.a12} onSaveCheck={saveAnswer}/>
+
+          <PartHdr n="3" title="Reflexió" sub="Tria l'opció correcta"/>
           <MCCard id="a13" savedVal={answers.a13} savedAttempts={attempts.a13} onSaveCheck={saveAnswer}/>
           <MCCard id="a14" savedVal={answers.a14} savedAttempts={attempts.a14} onSaveCheck={saveAnswer}/>
           <VMCard savedVal={answers.a15} savedVM={answers.vm} savedAttempts={attempts.a15} onSaveCheck={saveAnswer}/>
+
           <PartHdr n="4" title="Problema final" sub=""/>
           <ExCard id="a16" num="P" question="L'equip A fa 90N i l'equip B fa 90N. Un tercer jugador s'afegeix a B amb 10N. Calcula la nova FR i indica el sentit." isText savedVal={answers.a16} savedAttempts={attempts.a16} onSaveCheck={saveAnswer}/>
-          <button onClick={doSubmit} style={{width:"100%",marginTop:"0.75rem",background:"#7F77DD",color:"#fff",border:"none",borderRadius:8,padding:"10px 20px",cursor:"pointer",fontSize:13,fontWeight:500}}>Enviar totes les respostes</button>
-          {submitted&&<div style={{marginTop:10,textAlign:"center",padding:10,background:"#EAF3DE",borderRadius:8,fontSize:13,color:"#27500A"}}>Respostes enviades correctament!</div>}
+
+          <PrimaryBtn onClick={doSubmit} style={{width:"100%",marginTop:"1rem",padding:"12px 20px",fontSize:14,borderRadius:14}}>
+            {submitted?"✓ Respostes enviades!":"Enviar totes les respostes →"}
+          </PrimaryBtn>
+          {submitted&&<div style={{marginTop:12,textAlign:"center",padding:"12px",background:"rgba(52,211,153,0.1)",border:"1px solid rgba(52,211,153,0.3)",borderRadius:12,fontSize:13,color:"#34D399",fontWeight:600,animation:"fadeIn .3s ease"}}>
+            🎉 Molt bé! Totes les respostes han estat enviades.
+          </div>}
         </div>
       )}
 
+      {/* PROFESSOR */}
       {tab==="prof"&&(
-        <div>
-          <div style={Object.assign({},CSS.card,{marginBottom:"1rem"})}>
-            <p style={{fontSize:13,color:"#888",marginBottom:10}}>Acces restringit al professor/a</p>
+        <div style={{animation:"fadeIn .3s ease"}}>
+          <GlassCard style={{marginBottom:"1rem"}}>
+            <div style={{fontSize:13,color:"rgba(255,255,255,0.5)",marginBottom:12}}>🔒 Accés restringit al professor/a</div>
             <div style={{display:"flex",gap:8}}>
               <input type="password" value={profInp} onChange={e=>setProfInp(e.target.value)} onKeyDown={e=>e.key==="Enter"&&doProfLogin()} placeholder="Contrasenya" style={{flex:1}}/>
-              <button onClick={doProfLogin} style={Object.assign({},CSS.btnP,{padding:"8px 16px"})}>Accedir</button>
+              <PrimaryBtn onClick={doProfLogin} style={{padding:"8px 20px"}}>Accedir</PrimaryBtn>
             </div>
-            {profErr&&<p style={{fontSize:12,color:"#791F1F",marginTop:6}}>Contrasenya incorrecta.</p>}
-          </div>
+            {profErr&&<p style={{fontSize:12,color:"#FCA5A5",marginTop:8}}>Contrasenya incorrecta.</p>}
+          </GlassCard>
           {profOk&&(
             <div>
               <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"1rem"}}>
-                <span style={{fontSize:13,color:"#888"}}>{students.length} alumne{students.length!==1?"s":""}</span>
-                <button onClick={()=>setStudents(listAll())} style={{background:"transparent",border:"1px solid #ddd",borderRadius:8,padding:"5px 12px",cursor:"pointer",fontSize:12,color:"#666"}}>Actualitzar</button>
+                <span style={{fontSize:13,color:"rgba(255,255,255,0.5)",fontWeight:500}}>{students.length} alumne{students.length!==1?"s":""}</span>
+                <SecondaryBtn onClick={()=>setStudents(listAll())}>↺ Actualitzar</SecondaryBtn>
               </div>
-              {students.length===0&&<div style={{textAlign:"center",padding:"2rem",color:"#888",fontSize:13}}>Encara no hi ha respostes desades.</div>}
+              {students.length===0&&<div style={{textAlign:"center",padding:"3rem",color:"rgba(255,255,255,0.2)",fontSize:13}}>Encara no hi ha respostes desades.</div>}
               {students.map((stu,i)=><StudentCard key={i} student={stu}/>)}
             </div>
           )}
