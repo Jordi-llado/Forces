@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>El joc de la corda — Forces 2n ESO</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:system-ui,sans-serif;background:#f8f8f8;color:#222;}
+input,textarea,select{font-family:inherit;font-size:13px;outline:none;}
+input[type=text],input[type=number],input[type=password],textarea{border:1px solid #ddd;border-radius:8px;padding:6px 8px;background:#fff;color:#222;width:100%;}
+input[type=text]:focus,input[type=number]:focus,input[type=password]:focus,textarea:focus{border-color:#7F77DD;}
+input[type=range]{accent-color:#7F77DD;}
+button{font-family:inherit;}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const {useState,useEffect,useRef,useCallback} = React;
+
+const PROF_PASS = "profe2025";
+const QS = ["a1","a2","a3","a4","a5","a6","a7","a8","a9","a10","a11","a12","a13","a14","a15","a16"];
+const QLBLS = ["Sit. A","Sit. B","Sit. C","Sit. D","Sit. E","Sit. F","Cas 1","Cas 2","Cas 3","Cas 4","Cas 5","Cas 6","Refl. 1","Refl. 2","V/F","Problema final"];
+const CHECKS = {a1:"0",a2:"-30",a3:"50",a4:"20",a5:"-60",a6:"0",a7:"-15",a8:"20",a9:"40",a10:"30",a11:"0",a12:"-25"};
+const POINTS = {a1:1,a2:1,a3:1,a4:1,a5:1,a6:1,a7:1,a8:1,a9:1,a10:1,a11:1.5,a12:1.5,a13:1,a14:1,a15:1,a16:1};
+const MCQ = {
+  a13:{q:"Quan diem que un cos esta en equilibri?",opts:["Quan la forca resultant es zero i el cos no s'accelera.","Quan el cos es mou a molta velocitat en linia recta.","Quan hi ha moltes forces actuant alhora sobre el cos."],correct:0},
+  a14:{q:"Un objecte te dues forces aplicades i no es mou. Per que?",opts:["Perque les dues forces van en la mateixa direccio i sentit.","Perque les dues forces son iguals en modul pero de sentit contrari, FR = 0.","Perque una de les forces es molt petita i no compta."],correct:1}
+};
+
+function penaltyFactor(a){return a<=1?1:a===2?2/3:1/3;}
+function checkNum(val,correct){const nums=(val||"").replace(/,/g,".").match(/-?\d+(\.\d+)?/g);if(!nums)return false;return nums.some(n=>parseFloat(n)===parseFloat(correct));}
+
+function calcScore(answers,attempts){
+  let pts=0,max=0;const att=attempts||{};
+  Object.keys(POINTS).forEach(id=>{
+    const w=POINTS[id];max+=w;
+    const val=answers[id]||"";
+    const factor=penaltyFactor(att[id]||1);
+    let correct=false;
+    if(id==="a15")correct=answers.vm==="M";
+    else if(id==="a13"||id==="a14")correct=parseInt(val)===MCQ[id].correct;
+    else if(id==="a16")return;
+    else if(CHECKS[id])correct=checkNum(val,CHECKS[id]);
+    else correct=val.trim().length>10;
+    if(correct)pts+=Math.round(w*factor*100)/100;
+  });
+  return{pts:Math.round(pts*10)/10,max,nota:Math.min(10,Math.round((pts/max)*10*10)/10)};
+}
+
+function persist(key,data){try{localStorage.setItem(key,JSON.stringify(data));}catch(e){}}
+function retrieve(key){try{const r=localStorage.getItem(key);return r?JSON.parse(r):null;}catch(e){return null;}}
+function listAll(){const list=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith("stu:")){try{const r=localStorage.getItem(k);if(r)list.push(JSON.parse(r));}catch(e){}}}return list;}
+
+const CSS={
+  card:{background:"#fff",border:"1px solid #e5e5e5",borderRadius:12,padding:"1rem",marginBottom:"0.75rem"},
+  btnP:{background:"#7F77DD",color:"#fff",border:"none",borderRadius:8,padding:"5px 12px",cursor:"pointer",fontSize:12,fontWeight:500},
+  fbOk:{marginTop:6,padding:"6px 10px",borderRadius:8,fontSize:12,lineHeight:1.5,background:"#EAF3DE",color:"#27500A"},
+  fbErr:{marginTop:6,padding:"6px 10px",borderRadius:8,fontSize:12,lineHeight:1.5,background:"#FCEBEB",color:"#791F1F"},
+};
+
+function SimCanvas({f1,f2,f3,f3on}){
+  const ref=useRef();
+  const draw=useCallback(()=>{
+    const cv=ref.current;if(!cv)return;
+    const W=cv.offsetWidth||600,H=160;cv.width=W;cv.height=H;
+    const ctx=cv.getContext("2d");ctx.clearRect(0,0,W,H);
+    const vals=[f1,f2,f3on?f3:0],cols=["#185FA5","#993C1D","#3B6D11"];
+    const fr=vals.reduce((a,b)=>a+b,0),cx=W/2,cy=H/2,mx=W/2-60;
+    ctx.strokeStyle="#aaa";ctx.lineWidth=1;ctx.setLineDash([4,4]);
+    ctx.beginPath();ctx.moveTo(40,cy);ctx.lineTo(W-40,cy);ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle="#aaa";ctx.font="12px sans-serif";ctx.textAlign="center";
+    ctx.fillText("<-",46,cy+4);ctx.fillText("->",W-46,cy+4);
+    drawStick(ctx,cx-150,cy-30,cols[0]);drawStick(ctx,cx+150,cy-30,cols[1]);
+    if(f3on)drawStick(ctx,cx,cy-52,cols[2]);
+    ctx.fillStyle="#555";ctx.fillRect(cx-28,cy-10,56,20);
+    ctx.fillStyle="#ddd";ctx.font="bold 10px sans-serif";ctx.textAlign="center";ctx.fillText("CORDA",cx,cy+4);
+    vals.forEach((v,i)=>{if(!f3on&&i===2)return;drawArrow(ctx,cx,cy+(i===2?13:0),v,mx,cols[i],"F"+["\u2081","\u2082","\u2083"][i]+"="+Math.abs(v)+"N");});
+    if(fr!==0)drawArrow(ctx,cx,cy+27,fr,mx*1.1,"#7F77DD","FR="+Math.abs(fr)+"N",true);
+  },[f1,f2,f3,f3on]);
+  useEffect(()=>{draw();},[draw]);
+  useEffect(()=>{window.addEventListener("resize",draw);return()=>window.removeEventListener("resize",draw);},[draw]);
+  return <canvas ref={ref} style={{display:"block",width:"100%",height:160}}/>;
+}
+function drawStick(ctx,x,y,col){ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,7,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.moveTo(x,y+7);ctx.lineTo(x,y+22);ctx.moveTo(x-9,y+13);ctx.lineTo(x+9,y+13);ctx.moveTo(x,y+22);ctx.lineTo(x-7,y+33);ctx.moveTo(x,y+22);ctx.lineTo(x+7,y+33);ctx.stroke();}
+function drawArrow(ctx,ox,oy,val,mx,col,lbl,thick){if(val===0)return;const px=(val/100)*mx,ex=ox+px;ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=thick?3.5:2;ctx.beginPath();ctx.moveTo(ox,oy);ctx.lineTo(ex-(px>0?8:-8),oy);ctx.stroke();ctx.beginPath();if(px>0){ctx.moveTo(ex,oy);ctx.lineTo(ex-10,oy-5);ctx.lineTo(ex-10,oy+5);}else{ctx.moveTo(ex,oy);ctx.lineTo(ex+10,oy-5);ctx.lineTo(ex+10,oy+5);}ctx.fill();ctx.font=(thick?"bold ":"")+"11px sans-serif";ctx.textAlign="center";ctx.fillText(lbl,ox+px*0.5,oy-(thick?6:4));}
+
+function ForceCtrl({label,color,val,dir,onVal,onDir,extra}){
+  const bc=color==="blue"?"#185FA5":color==="red"?"#993C1D":"#3B6D11";
+  return(
+    <div style={{background:"#fff",border:"1px solid #e5e5e5",borderRadius:12,padding:"10px 10px 8px",borderTop:"3px solid "+bc}}>
+      <div style={{fontSize:12,fontWeight:500,marginBottom:8}}>{label}</div>
+      <div style={{display:"flex",gap:4,marginBottom:8}}>
+        {["left","right"].map(d=>{
+          const active=dir===d;
+          const ast=d==="left"?{background:"#E6F1FB",borderColor:"#185FA5",color:"#0C447C",fontWeight:500}:{background:"#FAECE7",borderColor:"#993C1D",color:"#712B13",fontWeight:500};
+          return <button key={d} onClick={()=>onDir(d)} style={Object.assign({flex:1,padding:"3px 2px",border:"1px solid #ddd",borderRadius:8,background:"transparent",cursor:"pointer",fontSize:11,color:"#666"},active?ast:{})}>{d==="left"?"<- Esq.":"Dreta ->"}</button>;
+        })}
+      </div>
+      <div style={{display:"flex",alignItems:"center",gap:6,marginBottom:4}}>
+        <input type="range" min={0} max={100} step={1} value={val} onChange={e=>onVal(+e.target.value)} style={{flex:1}}/>
+        <input type="number" min={0} max={100} value={val} onChange={e=>onVal(Math.min(100,Math.max(0,+e.target.value||0)))} style={{width:44,borderRadius:8,border:"1px solid #ddd",padding:"2px 4px",fontSize:12,textAlign:"center"}}/>
+        <span style={{fontSize:11,color:"#888"}}>N</span>
+      </div>
+      {extra}
+    </div>
+  );
+}
+
+function ExCard({id,num,question,tags,isText,savedVal,savedAttempts,onSaveCheck}){
+  const [val,setVal]=useState(savedVal||"");
+  const [fb,setFb]=useState(null);
+  const [done,setDone]=useState(!!savedVal);
+  const [attempts,setAttempts]=useState(savedAttempts||0);
+  useEffect(()=>{if(savedVal){setVal(savedVal);setDone(true);}if(savedAttempts)setAttempts(savedAttempts);},[savedVal,savedAttempts]);
+  function handle(){const n=attempts+1;setAttempts(n);const r=onSaveCheck(id,val,null,n);if(r.correct)setDone(true);setFb(r);}
+  const attLabel=attempts>=2?" (-"+(attempts===2?"1/3":"2/3")+" pts)":"";
+  return(
+    <div style={Object.assign({},CSS.card,{border:"1px solid "+(done?"#97C459":"#e5e5e5")})}>
+      <div style={{display:"flex",gap:10,marginBottom:"0.75rem"}}>
+        <div style={{width:24,height:24,borderRadius:"50%",background:done?"#EAF3DE":"#f5f5f5",color:done?"#3B6D11":"#888",fontSize:11,fontWeight:500,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>{done?"✓":num}</div>
+        <div>
+          <div style={{fontSize:13,lineHeight:1.5}}>{question}</div>
+          {tags&&<div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:4}}>{tags.map((t,i)=><span key={i} style={{background:i===0?"#EEEDFE":i===1?"#FAECE7":"#EAF3DE",color:i===0?"#3C3489":i===1?"#712B13":"#27500A",fontSize:11,padding:"2px 8px",borderRadius:99,fontWeight:500}}>{t}</span>)}</div>}
+        </div>
+      </div>
+      {isText?<input type="text" value={val} onChange={e=>setVal(e.target.value)} placeholder="FR = ? N, direccio..."/>:<input type="number" value={val} onChange={e=>setVal(e.target.value)} placeholder="FR = __ N" style={{marginBottom:6}}/>}
+      <div style={{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap",marginTop:6}}>
+        <button onClick={handle} style={CSS.btnP}>Desar i comprovar</button>
+        {attempts>0&&<span style={{fontSize:11,color:"#888"}}>Intent {attempts}{attLabel}</span>}
+        {done&&<span style={{fontSize:11,color:"#3B6D11"}}>Correcte</span>}
+      </div>
+      {fb&&<div style={fb.ok?CSS.fbOk:CSS.fbErr}>{fb.msg}</div>}
+    </div>
+  );
+}
+
+function MCCard({id,savedVal,savedAttempts,onSaveCheck}){
+  const qdata=MCQ[id];
+  const [sel,setSel]=useState((savedVal!==""&&savedVal!==undefined)?parseInt(savedVal):null);
+  const [fb,setFb]=useState(null);
+  const [done,setDone]=useState(sel!==null&&sel===qdata.correct);
+  const [attempts,setAttempts]=useState(savedAttempts||0);
+  useEffect(()=>{if(savedVal!==""&&savedVal!==undefined){const i=parseInt(savedVal);setSel(i);setDone(i===qdata.correct);}if(savedAttempts)setAttempts(savedAttempts);},[savedVal,savedAttempts]);
+  function handle(){if(sel===null){setFb({ok:false,correct:false,msg:"Selecciona una opcio."});return;}const n=attempts+1;setAttempts(n);const r=onSaveCheck(id,String(sel),null,n);if(r.correct)setDone(true);setFb(r);}
+  const attLabel=attempts>=2?" (-"+(attempts===2?"1/3":"2/3")+" pts)":"";
+  return(
+    <div style={Object.assign({},CSS.card,{border:"1px solid "+(done?"#97C459":"#e5e5e5")})}>
+      <div style={{display:"flex",gap:10,marginBottom:"0.75rem"}}>
+        <div style={{width:24,height:24,borderRadius:"50%",background:done?"#EAF3DE":"#f5f5f5",color:done?"#3B6D11":"#888",fontSize:11,fontWeight:500,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>{done?"✓":id==="a13"?"R1":"R2"}</div>
+        <div style={{fontSize:13,lineHeight:1.5}}>{qdata.q}</div>
+      </div>
+      <div style={{display:"flex",flexDirection:"column",gap:6,marginBottom:10}}>
+        {qdata.opts.map((opt,i)=>{
+          const isSel=sel===i,isC=fb&&i===qdata.correct,isW=fb&&isSel&&i!==qdata.correct;
+          return <button key={i} onClick={()=>{if(!done)setSel(i);}} style={{textAlign:"left",padding:"8px 12px",borderRadius:8,border:"1.5px solid "+(isC?"#3B6D11":isW?"#A32D2D":isSel?"#7F77DD":"#e5e5e5"),background:isC?"#EAF3DE":isW?"#FCEBEB":isSel?"#EEEDFE":"#f9f9f9",cursor:done?"default":"pointer",fontSize:13,color:isC?"#27500A":isW?"#791F1F":isSel?"#3C3489":"#222"}}>
+            <span style={{fontWeight:500,marginRight:8}}>{["A","B","C"][i]})</span>{opt}
+            {isC&&<span style={{float:"right"}}>✓</span>}{isW&&<span style={{float:"right"}}>✗</span>}
+          </button>;
+        })}
+      </div>
+      <div style={{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}}>
+        <button onClick={handle} disabled={done} style={Object.assign({},CSS.btnP,{background:done?"#ccc":"#7F77DD",cursor:done?"default":"pointer"})}>Desar i comprovar</button>
+        {attempts>0&&<span style={{fontSize:11,color:"#888"}}>Intent {attempts}{attLabel}</span>}
+        {done&&<span style={{fontSize:11,color:"#3B6D11"}}>Correcte</span>}
+      </div>
+      {fb&&<div style={fb.ok?CSS.fbOk:CSS.fbErr}>{fb.msg}</div>}
+    </div>
+  );
+}
+
+function VMCard({savedVal,savedVM,savedAttempts,onSaveCheck}){
+  const [val,setVal]=useState(savedVal||"");
+  const [vm,setVm]=useState(savedVM||null);
+  const [fb,setFb]=useState(null);
+  const [done,setDone]=useState(savedVM==="M");
+  const [attempts,setAttempts]=useState(savedAttempts||0);
+  useEffect(()=>{if(savedVal)setVal(savedVal);if(savedVM){setVm(savedVM);setDone(savedVM==="M");}if(savedAttempts)setAttempts(savedAttempts);},[savedVal,savedVM,savedAttempts]);
+  function handle(){const n=attempts+1;setAttempts(n);const r=onSaveCheck("a15",val,vm,n);if(r.correct)setDone(true);setFb(r);}
+  const attLabel=attempts>=2?" (-"+(attempts===2?"1/3":"2/3")+" pts)":"";
+  return(
+    <div style={Object.assign({},CSS.card,{border:"1px solid "+(done?"#97C459":"#e5e5e5")})}>
+      <div style={{display:"flex",gap:10,marginBottom:"0.75rem"}}>
+        <div style={{width:24,height:24,borderRadius:"50%",background:done?"#EAF3DE":"#f5f5f5",color:done?"#3B6D11":"#888",fontSize:11,fontWeight:500,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>{done?"✓":"R3"}</div>
+        <div>
+          <div style={{fontSize:13,lineHeight:1.5}}>Veritat o mentida? Justifica la resposta.</div>
+          <div style={{fontSize:13,color:"#888",marginTop:4,fontStyle:"italic"}}>"Si una forca es molt gran, el cos sempre es moura."</div>
+        </div>
+      </div>
+      <div style={{display:"flex",gap:8,marginBottom:8}}>
+        {["V","M"].map(v=><button key={v} onClick={()=>setVm(v)} style={{padding:"5px 16px",border:"1px solid "+(vm===v?"#534AB7":"#ddd"),borderRadius:8,cursor:"pointer",fontSize:13,background:vm===v?"#EEEDFE":"transparent",color:vm===v?"#3C3489":"#666",fontWeight:vm===v?500:400}}>{v==="V"?"Veritat":"Mentida"}</button>)}
+      </div>
+      <textarea value={val} onChange={e=>setVal(e.target.value)} placeholder="Justificacio..." style={{height:68,resize:"vertical",marginBottom:6}}/>
+      <div style={{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}}>
+        <button onClick={handle} style={CSS.btnP}>Desar i comprovar</button>
+        {attempts>0&&<span style={{fontSize:11,color:"#888"}}>Intent {attempts}{attLabel}</span>}
+        {done&&<span style={{fontSize:11,color:"#3B6D11"}}>Correcte</span>}
+      </div>
+      {fb&&<div style={fb.ok?CSS.fbOk:CSS.fbErr}>{fb.msg}</div>}
+    </div>
+  );
+}
+
+function PartHdr({n,title,sub}){
+  return <div style={{display:"flex",alignItems:"center",gap:10,margin:"1.5rem 0 1rem"}}>
+    <div style={{width:28,height:28,borderRadius:"50%",background:"#EEEDFE",color:"#3C3489",fontSize:13,fontWeight:500,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>{n}</div>
+    <div><div style={{fontSize:15,fontWeight:500}}>{title}</div><div style={{fontSize:12,color:"#888"}}>{sub}</div></div>
+  </div>;
+}
+
+function StudentCard({student}){
+  const answers=student.answers||{},att=student.attempts||{};
+  const sc=calcScore(answers,att);
+  const nota=sc.nota;
+  const nc=nota>=5?"#27500A":nota>=3?"#854F0B":"#791F1F";
+  const nb=nota>=5?"#EAF3DE":nota>=3?"#FAEEDA":"#FCEBEB";
+  return(
+    <div style={CSS.card}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:"0.75rem",paddingBottom:"0.75rem",borderBottom:"1px solid #f0f0f0"}}>
+        <div>
+          <div style={{fontSize:14,fontWeight:500}}>{student.name}</div>
+          <div style={{fontSize:11,color:"#888",marginTop:2}}>{student.submitted?"Enviat":"En progres"} · {student.ts?new Date(student.ts).toLocaleString("ca-ES"):"—"}</div>
+        </div>
+        <div style={{background:nb,color:nc,borderRadius:8,padding:"6px 14px",textAlign:"center",minWidth:70}}>
+          <div style={{fontSize:22,fontWeight:500,lineHeight:1}}>{nota.toFixed(1)}</div>
+          <div style={{fontSize:10,marginTop:2}}>{sc.pts}/{sc.max} pts</div>
+        </div>
+      </div>
+      {QS.map((q,qi)=>{
+        const isMC=q==="a13"||q==="a14";
+        const val=answers[q];if(!val)return null;
+        const nAtt=att[q]||1,w=POINTS[q],factor=penaltyFactor(nAtt);
+        let isCorrect=null;
+        if(CHECKS[q])isCorrect=checkNum(val,CHECKS[q]);
+        else if(isMC)isCorrect=parseInt(val)===MCQ[q].correct;
+        else if(q==="a15")isCorrect=answers.vm==="M";
+        const earned=isCorrect?Math.round(w*factor*100)/100:0;
+        const disp=isMC?(MCQ[q].opts[parseInt(val)]||val):q==="a15"?(answers.vm==="M"?"Mentida (correcte)":"Veritat (incorrecte)"):val;
+        return(
+          <div key={q} style={{marginBottom:8}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:2,flexWrap:"wrap",gap:4}}>
+              <div style={{display:"flex",alignItems:"center",gap:6}}>
+                <span style={{fontSize:11,color:"#888"}}>{QLBLS[qi]}</span>
+                {nAtt>1&&<span style={{fontSize:10,padding:"1px 6px",borderRadius:99,background:"#FAEEDA",color:"#854F0B",fontWeight:500}}>{nAtt} intents</span>}
+              </div>
+              {isCorrect!==null&&<span style={{fontSize:11,padding:"1px 8px",borderRadius:99,background:isCorrect?"#EAF3DE":"#FCEBEB",color:isCorrect?"#27500A":"#791F1F",fontWeight:500}}>{isCorrect?earned:0}/{w} pts{nAtt>1&&isCorrect?" (x"+(nAtt===2?"2/3":"1/3")+")":""}</span>}
+            </div>
+            <div style={{fontSize:13,background:"#f8f8f8",padding:"4px 8px",borderRadius:8}}>{disp}</div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function App(){
+  const [screen,setScreen]=useState("login");
+  const [tab,setTab]=useState("sim");
+  const [userName,setUserName]=useState("");
+  const [nameInput,setNameInput]=useState("");
+  const [loginErr,setLoginErr]=useState(false);
+  const [answers,setAnswers]=useState({});
+  const [attempts,setAttempts]=useState({});
+  const [submitted,setSubmitted]=useState(false);
+  const [v1,setV1]=useState(50);const [d1,setD1]=useState("left");
+  const [v2,setV2]=useState(50);const [d2,setD2]=useState("right");
+  const [v3,setV3]=useState(0);const [d3,setD3]=useState("right");
+  const [f3on,setF3on]=useState(false);
+  const [profInp,setProfInp]=useState("");
+  const [profOk,setProfOk]=useState(false);
+  const [profErr,setProfErr]=useState(false);
+  const [students,setStudents]=useState([]);
+
+  const f1=(d1==="left"?-1:1)*v1,f2=(d2==="left"?-1:1)*v2,f3=(d3==="left"?-1:1)*v3;
+  const fr=f1+f2+(f3on?f3:0);
+  const userKey=userName?"stu:"+userName.toLowerCase().replace(/[^a-z0-9]/g,"_"):null;
+
+  function doLogin(){
+    if(!nameInput.trim()){setLoginErr(true);return;}
+    const nm=nameInput.trim();setUserName(nm);setLoginErr(false);
+    const key="stu:"+nm.toLowerCase().replace(/[^a-z0-9]/g,"_");
+    const saved=retrieve(key);
+    if(saved){setAnswers(saved.answers||{});setAttempts(saved.attempts||{});if(saved.submitted)setSubmitted(true);}
+    setScreen("main");
+  }
+
+  function saveAnswer(id,val,vm,newAtt){
+    if(!val&&!vm)return{saved:false,ok:false,correct:false,msg:"Escriu una resposta abans de desar."};
+    const newAns=Object.assign({},answers,{[id]:val});
+    if(vm)newAns.vm=vm;
+    const newAtts=Object.assign({},attempts,{[id]:newAtt});
+    setAnswers(newAns);setAttempts(newAtts);
+    persist(userKey,{name:userName,ts:Date.now(),answers:newAns,attempts:newAtts,submitted});
+    const ptsLbl=newAtt===1?"punt sencer":newAtt===2?"2/3 del punt":"1/3 del punt";
+    if(id==="a15"){
+      if(!vm)return{saved:true,ok:false,correct:false,msg:"Desat. Selecciona Veritat o Mentida."};
+      const ok=vm==="M";
+      return{saved:true,ok,correct:ok,msg:ok?"Correcte! ("+ptsLbl+")":"Incorrecte. Pot existir una forca contraria que compensi."};
+    }
+    if(id==="a13"||id==="a14"){
+      const ok=parseInt(val)===MCQ[id].correct;
+      return{saved:true,ok,correct:ok,msg:ok?"Correcte! ("+ptsLbl+")":"No es correcte. Torna-ho a llegir."};
+    }
+    if(id==="a16")return{saved:true,ok:true,correct:false,msg:"Resposta desada."};
+    const correct=CHECKS[id];
+    if(!correct)return{saved:true,ok:true,correct:true,msg:"Resposta desada."};
+    const ok=checkNum(val,correct);
+    const extra=newAtt>=3?" Ultima oportunitat per obtenir punts.":"";
+    return{saved:true,ok,correct:ok,msg:ok?"Correcte! ("+ptsLbl+")":"Incorrecte. Forces cap a l'esquerra son negatives."+extra};
+  }
+
+  const filledCount=QS.filter(q=>answers[q]&&answers[q].trim().length>0).length;
+  const progPct=Math.round(filledCount/QS.length*100);
+
+  function doSubmit(){persist(userKey,{name:userName,ts:Date.now(),answers,attempts,submitted:true});setSubmitted(true);}
+  function doProfLogin(){if(profInp===PROF_PASS){setProfOk(true);setProfErr(false);setStudents(listAll());}else setProfErr(true);}
+
+  const pillSt=fr===0?{background:"#EAF3DE",color:"#3B6D11"}:fr<0?{background:"#E6F1FB",color:"#0C447C"}:{background:"#FAECE7",color:"#712B13"};
+  function tabSt(t){return{padding:"8px 14px",border:"none",background:"transparent",cursor:"pointer",fontSize:13,color:tab===t?"#222":"#888",borderBottom:tab===t?"2px solid #7F77DD":"2px solid transparent",fontWeight:tab===t?500:400,marginBottom:-1};}
+
+  if(screen==="login")return(
+    <div style={{display:"flex",justifyContent:"center",padding:"2rem 1rem",minHeight:"100vh"}}>
+      <div style={{background:"#fff",border:"1px solid #e5e5e5",borderRadius:12,padding:"2rem",width:"100%",maxWidth:380,height:"fit-content",marginTop:"2rem"}}>
+        <div style={{textAlign:"center",marginBottom:"1.5rem"}}>
+          <div style={{fontSize:40,marginBottom:8}}>🪢</div>
+          <h1 style={{fontSize:20,fontWeight:500,margin:"0 0 4px"}}>El joc de la corda</h1>
+          <p style={{fontSize:13,color:"#888",lineHeight:1.6}}>Simulador de forces · 2n ESO<br/>Introdueix el teu nom per comencar.</p>
+        </div>
+        <input type="text" value={nameInput} onChange={e=>setNameInput(e.target.value)} onKeyDown={e=>e.key==="Enter"&&doLogin()} placeholder="Nom i cognoms" style={{marginBottom:10}}/>
+        {loginErr&&<p style={{fontSize:12,color:"#791F1F",marginBottom:8}}>Introdueix el teu nom per continuar.</p>}
+        <button onClick={doLogin} style={{width:"100%",background:"#7F77DD",color:"#fff",border:"none",borderRadius:8,padding:"9px 20px",cursor:"pointer",fontSize:13,fontWeight:500}}>Entrar</button>
+      </div>
+    </div>
+  );
+
+  return(
+    <div style={{padding:"1rem",maxWidth:700,margin:"0 auto"}}>
+      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:"1.5rem",padding:"8px 12px",background:"#f5f5f5",borderRadius:8}}>
+        <span style={{fontSize:13,color:"#666"}}>👤 <strong>{userName}</strong></span>
+        <button onClick={()=>{setScreen("login");setUserName("");setNameInput("");setAnswers({});setAttempts({});setSubmitted(false);}} style={{background:"transparent",border:"1px solid #ddd",borderRadius:8,padding:"4px 10px",cursor:"pointer",fontSize:12,color:"#666"}}>Canviar usuari</button>
+      </div>
+      <div style={{display:"flex",gap:4,borderBottom:"1px solid #eee",marginBottom:"1.5rem"}}>
+        {[["sim","Simulador"],["act","Activitat"],["prof","Profesor/a"]].map(([t,l])=><button key={t} style={tabSt(t)} onClick={()=>setTab(t)}>{l}</button>)}
+      </div>
+
+      {tab==="sim"&&(
+        <div>
+          <div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:10,marginBottom:"1rem"}}>
+            <ForceCtrl label="Equip esquerra (F1)" color="blue" val={v1} dir={d1} onVal={setV1} onDir={setD1}/>
+            <ForceCtrl label="Equip dreta (F2)" color="red" val={v2} dir={d2} onVal={setV2} onDir={setD2}/>
+            <ForceCtrl label="Forca extra (F3)" color="green" val={v3} dir={d3} onVal={setV3} onDir={setD3} extra={<div style={{display:"flex",alignItems:"center",gap:6,marginTop:4}}><input type="checkbox" id="f3on" checked={f3on} onChange={e=>setF3on(e.target.checked)}/><label htmlFor="f3on" style={{fontSize:12,color:"#888",cursor:"pointer"}}>Activar F3</label></div>}/>
+          </div>
+          <div style={{background:"#f5f5f5",borderRadius:12,padding:"0.75rem",marginBottom:"0.75rem"}}><SimCanvas f1={f1} f2={f2} f3={f3} f3on={f3on}/></div>
+          <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:8,padding:"0.75rem 1rem",background:"#f5f5f5",borderRadius:12}}>
+            <div><div style={{fontSize:12,color:"#888",marginBottom:2}}>Forca resultant (FR)</div><div style={{fontSize:24,fontWeight:500}}>{(fr>0?"+":"")+fr} N</div></div>
+            <div><div style={{fontSize:12,color:"#888",marginBottom:2}}>Estat</div><div style={Object.assign({padding:"4px 12px",borderRadius:99,fontSize:12,fontWeight:500},pillSt)}>{fr===0?"Equilibri":fr<0?"Mou a l'esquerra":"Mou a la dreta"}</div></div>
+            <div><div style={{fontSize:12,color:"#888",marginBottom:2}}>Formula</div><div style={{fontSize:12,color:"#888",fontFamily:"monospace"}}>{f3on?"FR=F1+F2+F3":"FR=F1+F2"}</div></div>
+          </div>
+        </div>
+      )}
+
+      {tab==="act"&&(
+        <div>
+          <div style={{marginBottom:"1.5rem"}}>
+            <div style={{display:"flex",justifyContent:"space-between",fontSize:12,color:"#888",marginBottom:6}}><span>Progres</span><span>{filledCount}/{QS.length} respostes</span></div>
+            <div style={{height:8,background:"#eee",borderRadius:99,overflow:"hidden"}}><div style={{height:"100%",background:"#7F77DD",borderRadius:99,width:progPct+"%",transition:"width .4s"}}/></div>
+          </div>
+          <PartHdr n="1" title="Prediccio i observacio" sub="Calcula la FR i comprova-ho al simulador"/>
+          <ExCard id="a1" num="A" question="Calcula la forca resultant" tags={["F1=50N <-","F2=50N ->"]} isText savedVal={answers.a1} savedAttempts={attempts.a1} onSaveCheck={saveAnswer}/>
+          <ExCard id="a2" num="B" question="Calcula la FR. En quin sentit es moura la corda?" tags={["F1=70N <-","F2=40N ->"]} isText savedVal={answers.a2} savedAttempts={attempts.a2} onSaveCheck={saveAnswer}/>
+          <ExCard id="a3" num="C" question="Calcula la FR i indica la direccio" tags={["F1=30N <-","F2=80N ->"]} isText savedVal={answers.a3} savedAttempts={attempts.a3} onSaveCheck={saveAnswer}/>
+          <ExCard id="a4" num="D" question="Calcula la FR. Quin equip guanya?" tags={["F1=45N <-","F2=65N ->"]} isText savedVal={answers.a4} savedAttempts={attempts.a4} onSaveCheck={saveAnswer}/>
+          <ExCard id="a5" num="E" question="Calcula la FR i indica la direccio" tags={["F1=90N <-","F2=30N ->"]} isText savedVal={answers.a5} savedAttempts={attempts.a5} onSaveCheck={saveAnswer}/>
+          <ExCard id="a6" num="F" question="Calcula la FR. Quin es l'estat del sistema?" tags={["F1=55N <-","F2=55N ->"]} isText savedVal={answers.a6} savedAttempts={attempts.a6} onSaveCheck={saveAnswer}/>
+          <PartHdr n="2" title="Calcul amb tres forces" sub="Activa F3 al simulador per verificar"/>
+          <ExCard id="a7" num="1" question="Calcula la forca resultant" tags={["F1=45N <-","F2=30N ->"]} savedVal={answers.a7} savedAttempts={attempts.a7} onSaveCheck={saveAnswer}/>
+          <ExCard id="a8" num="2" question="Activa F3. Calcula la FR total" tags={["F1=20N <-","F2=55N ->","F3=15N <-"]} savedVal={answers.a8} savedAttempts={attempts.a8} onSaveCheck={saveAnswer}/>
+          <ExCard id="a9" num="3" question="Repte: volem equilibri (FR=0). Quant ha de valer F3?" tags={["F1=100N <-","F2=60N ->","F3=?N ->"]} savedVal={answers.a9} savedAttempts={attempts.a9} onSaveCheck={saveAnswer}/>
+          <ExCard id="a10" num="4" question="Calcula la FR total" tags={["F1=40N <-","F2=25N ->","F3=45N ->"]} savedVal={answers.a10} savedAttempts={attempts.a10} onSaveCheck={saveAnswer}/>
+          <ExCard id="a11" num="5" question="Volem equilibri. Quant ha de valer F3?" tags={["F1=70N <-","F2=30N ->","F3=?N <-"]} savedVal={answers.a11} savedAttempts={attempts.a11} onSaveCheck={saveAnswer}/>
+          <ExCard id="a12" num="6" question="Calcula la FR total" tags={["F1=60N <-","F2=20N ->","F3=15N <-"]} savedVal={answers.a12} savedAttempts={attempts.a12} onSaveCheck={saveAnswer}/>
+          <PartHdr n="3" title="Reflexio" sub="Tria l'opcio correcta"/>
+          <MCCard id="a13" savedVal={answers.a13} savedAttempts={attempts.a13} onSaveCheck={saveAnswer}/>
+          <MCCard id="a14" savedVal={answers.a14} savedAttempts={attempts.a14} onSaveCheck={saveAnswer}/>
+          <VMCard savedVal={answers.a15} savedVM={answers.vm} savedAttempts={attempts.a15} onSaveCheck={saveAnswer}/>
+          <PartHdr n="4" title="Problema final" sub=""/>
+          <ExCard id="a16" num="P" question="L'equip A fa 90N i l'equip B fa 90N. Un tercer jugador s'afegeix a B amb 10N. Calcula la nova FR i indica el sentit." isText savedVal={answers.a16} savedAttempts={attempts.a16} onSaveCheck={saveAnswer}/>
+          <button onClick={doSubmit} style={{width:"100%",marginTop:"0.75rem",background:"#7F77DD",color:"#fff",border:"none",borderRadius:8,padding:"10px 20px",cursor:"pointer",fontSize:13,fontWeight:500}}>Enviar totes les respostes</button>
+          {submitted&&<div style={{marginTop:10,textAlign:"center",padding:10,background:"#EAF3DE",borderRadius:8,fontSize:13,color:"#27500A"}}>Respostes enviades correctament!</div>}
+        </div>
+      )}
+
+      {tab==="prof"&&(
+        <div>
+          <div style={Object.assign({},CSS.card,{marginBottom:"1rem"})}>
+            <p style={{fontSize:13,color:"#888",marginBottom:10}}>Acces restringit al professor/a</p>
+            <div style={{display:"flex",gap:8}}>
+              <input type="password" value={profInp} onChange={e=>setProfInp(e.target.value)} onKeyDown={e=>e.key==="Enter"&&doProfLogin()} placeholder="Contrasenya" style={{flex:1}}/>
+              <button onClick={doProfLogin} style={Object.assign({},CSS.btnP,{padding:"8px 16px"})}>Accedir</button>
+            </div>
+            {profErr&&<p style={{fontSize:12,color:"#791F1F",marginTop:6}}>Contrasenya incorrecta.</p>}
+          </div>
+          {profOk&&(
+            <div>
+              <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"1rem"}}>
+                <span style={{fontSize:13,color:"#888"}}>{students.length} alumne{students.length!==1?"s":""}</span>
+                <button onClick={()=>setStudents(listAll())} style={{background:"transparent",border:"1px solid #ddd",borderRadius:8,padding:"5px 12px",cursor:"pointer",fontSize:12,color:"#666"}}>Actualitzar</button>
+              </div>
+              {students.length===0&&<div style={{textAlign:"center",padding:"2rem",color:"#888",fontSize:13}}>Encara no hi ha respostes desades.</div>}
+              {students.map((stu,i)=><StudentCard key={i} student={stu}/>)}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
